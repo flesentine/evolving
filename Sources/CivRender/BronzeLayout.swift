@@ -45,6 +45,18 @@ enum BronzeLayout: SettlementLayout {
         var solid = FieldSurface.Mask()
         var communal = FieldSurface.Mask()
 
+        static func rendered(in scene: WorldScene, roads: FieldSurface.Mask, treeOrigins: [SIMD4<Float>]) -> Site {
+            var site = Site(terrain: scene.terrain, river: scene.riverField,
+                renderedGround: scene.renderedTerrainHeight(at:), roads: roads, banks: scene.riverBankFootprint)
+            let trunk: Float = 0.55 / BronzeLayout.metres
+            for origin in treeOrigins {
+                let p = SIMD2(origin.x, origin.z)
+                site.solid.insertFootprint([p + SIMD2(-trunk, -trunk), p + SIMD2(trunk, -trunk),
+                                            p + SIMD2(trunk, trunk), p + SIMD2(-trunk, trunk)])
+            }
+            return site
+        }
+
         func ground(_ p: SIMD2<Float>) -> Float {
             renderedGround?(p) ?? terrain.originalTriangleHeight(at: p)
         }
@@ -159,6 +171,8 @@ enum BronzeLayout: SettlementLayout {
             courts.append(centre)
             for house in houses {
                 geometry.buildings[house.form.path, default: []].append(house.instance)
+                geometry.bronzeHomes.append(BronzeInheritance.Home(settlement: town.id,
+                    path: house.form.path, instance: house.instance, footprint: house.footprint))
                 append(house.approach, town: town.id, to: &geometry.bronzeLayout)
             }
             placed += houses.count
