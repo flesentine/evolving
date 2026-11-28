@@ -22,6 +22,10 @@ left and BRZ-10 is on the right.
 
 ## Watch the installed Timeline
 
+[Normal-speed capture from the installed Timeline](gate-timeline.mp4) shows
+the sheep walking out through the stone gate, pausing outside, and turning
+back toward the opening. The camera stays at seed 8, year 1450.
+
 From the repository root, run this to watch the normal-speed loop while the
 camera and year stay fixed. The crossing can take several seconds to reach
 the opening.
@@ -66,7 +70,7 @@ the gate clear and stays inside. Across the five cases, 220 routes and
 frame byte for byte after a rebuild.
 
 The Bronze placement, enclosure, harvest and workshop regressions and the
-Neolithic herd check passed. City, river and submitted terrain hashes matched BRZ-09 at seed
-8/year 1450 and seed 1/year 2336. Build, verify and install passed. The
-installed saver and Player rendered year 1450, and Timeline navigation
-passed.
+Neolithic herd check passed. City, river and submitted terrain hashes matched
+BRZ-09 at seed 8/year 1450 and seed 1/year 2336. Build, verify and install
+passed. The installed saver and Player rendered year 1450, and Timeline
+navigation and normal-speed gate review passed.
