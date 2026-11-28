@@ -113,7 +113,7 @@ enum BronzeEnclosures {
             // the paddock. Keep the whole bank clear as the hillside turns.
             for side: Float in [1, -1] {
                 let reave = [point(side * 6.4, 2.8), point(side * 7.8, 5.4), point(side * 9.25, 8.6)]
-                let pads = strips(reave)
+                let pads = bankFootprints(reave)
                 if gradeAllows(reave, site: site), pads.allSatisfy({ pad in
                     site.clear(pad) && !site.paths.intersectsFootprint(pad)
                         && !walks.contains(where: { intersects(pad, $0.outline) })
@@ -145,7 +145,8 @@ enum BronzeEnclosures {
         return true
     }
 
-    private static func offsets(_ line: [SIMD2<Float>]) -> [SIMD2<Float>] {
+    private static func offsets(_ line: [SIMD2<Float>], scale: Float) -> [SIMD2<Float>] {
+        let bankHalfWidth = Self.bankHalfWidth * scale
         let sides = zip(line, line.dropFirst()).map { a, b in
             let axis = simd_normalize(b - a)
             return SIMD2(-axis.y, axis.x) * bankHalfWidth
@@ -159,8 +160,8 @@ enum BronzeEnclosures {
         }
     }
 
-    private static func strips(_ line: [SIMD2<Float>]) -> [[SIMD2<Float>]] {
-        let side = offsets(line)
+    static func bankFootprints(_ line: [SIMD2<Float>], scale: Float = 1) -> [[SIMD2<Float>]] {
+        let side = offsets(line, scale: scale)
         return line.indices.dropLast().map { i in
             [line[i] - side[i], line[i + 1] - side[i + 1],
              line[i + 1] + side[i + 1], line[i] + side[i]]
@@ -168,7 +169,7 @@ enum BronzeEnclosures {
     }
 
     static func footprints(_ pen: Pen) -> [[SIMD2<Float>]] {
-        [pen.outline] + pen.banks.flatMap(strips)
+        [pen.outline] + pen.banks.flatMap { bankFootprints($0) }
     }
 
     static func accessPatches(_ pen: Pen) -> [FieldSurface.GroundPatch] {
@@ -179,6 +180,11 @@ enum BronzeEnclosures {
     }
 
     static func mesh(_ pens: [Pen], seed: UInt64, ground: (SIMD2<Float>) -> Float) -> [Vertex] {
+        mesh(boundaries: pens.map { ($0.town, $0.banks) }, seed: seed, scale: 1, ground: ground)
+    }
+
+    static func mesh(boundaries: [(town: Int32, banks: [[SIMD2<Float>]])],
+                     seed: UInt64, scale: Float, ground: (SIMD2<Float>) -> Float) -> [Vertex] {
         var vertices: [Vertex] = []
         func xz(_ point: SIMD3<Float>) -> SIMD2<Float> { SIMD2(point.x, point.z) }
 
@@ -193,14 +199,14 @@ enum BronzeEnclosures {
                 vertices.append(Vertex(position: p, normal: normal, rgb: colour))
             }
         }
-        for pen in pens {
-            var rng = SplitMix64(seed: seed ^ (UInt64(bitPattern: Int64(pen.town)) &* 0xE7E2_115D))
-            for (bank, line) in pen.banks.enumerated() {
-                let side = offsets(line)
+        for boundary in boundaries {
+            var rng = SplitMix64(seed: seed ^ (UInt64(bitPattern: Int64(boundary.town)) &* 0xE7E2_115D))
+            for (bank, line) in boundary.banks.enumerated() {
+                let side = offsets(line, scale: scale)
                 var rows: [[SIMD3<Float>]] = []
                 for i in line.indices.dropLast() {
                     let length = simd_distance(line[i], line[i + 1])
-                    let count = Int(ceil(length / (0.68 / metres)))
+                    let count = Int(ceil(length / (0.68 * scale / metres)))
                     for j in 0...count where i == 0 || j > 0 {
                         let t = Float(j) / Float(count)
                         let centre = line[i] + (line[i + 1] - line[i]) * t
@@ -210,7 +216,7 @@ enum BronzeEnclosures {
                             (0.45, crest - 0.025), (0.82, 0.09), (1, -0.14)]
                         let row = profile.map { shift, height -> SIMD3<Float> in
                             let p = centre + across * shift
-                            return SIMD3(p.x, ground(p) + height / metres, p.y)
+                            return SIMD3(p.x, ground(p) + height * scale / metres, p.y)
                         }
                         rows.append(row)
                     }
@@ -245,12 +251,12 @@ enum BronzeEnclosures {
                     let base = profile.map { uv in
                         let side = startSide + (endSide - startSide) * uv.x
                         let p = start + (end - start) * uv.x + side * (uv.y + shift)
-                        return SIMD3(p.x, ground(p) + 0.038 / metres, p.y)
+                        return SIMD3(p.x, ground(p) + 0.038 * scale / metres, p.y)
                     }
                     let top = base.map { v -> SIMD3<Float> in
                         let p = stoneCentre + (xz(v) - stoneCentre) * 0.79
                         let relief = height + rng.nextFloat(in: -0.045...0.035)
-                        return SIMD3(p.x, ground(p) + relief / metres, p.y)
+                        return SIMD3(p.x, ground(p) + relief * scale / metres, p.y)
                     }
                     for j in base.indices {
                         let k = (j + 1) % base.count

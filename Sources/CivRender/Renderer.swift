@@ -850,6 +850,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             BronzeHerds.plan(in: scene, geometry: geometry, routines: bronzePeople,
                              harvest: bronzeHarvest, site: site, seed: simulation.seed)
         } ?? []
+        do {
+            try scene.rebuildBronzeCommunal(geometry, year: simulation.year, seed: simulation.seed,
+                site: bronzeSite, people: bronzePeople, harvest: bronzeHarvest, herds: bronzeHerds)
+        } catch {
+            NSLog("Evolving: communal enclosure mesh failed — \(error)")
+        }
         neolithicBarrow = nil
         if neolithic {
             neolithicHarvest = harvest
@@ -2752,7 +2758,8 @@ final class Renderer: NSObject, MTKViewDelegate {
             if let banks = scene.riverBankMesh { draw(banks, with:encoder,instances:1) }
         }
 
-        if let banks = scene.bronzeEnclosureMesh, let buffer = enclosureIdentityBuffer {
+        for banks in [scene.bronzeEnclosureMesh, scene.bronzeCommunal?.banks].compactMap({ $0 }) {
+            guard let buffer = enclosureIdentityBuffer else { break }
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(banks, with: encoder, instances: 1)
         }
@@ -3112,11 +3119,13 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(yards, with: encoder, instances: 1)
         }
-        if let access = scene.bronzeAccessMesh, let buffer = yardIdentityBuffer {
+        for access in [scene.bronzeAccessMesh, scene.bronzeCommunal?.ground].compactMap({ $0 }) {
+            guard let buffer = yardIdentityBuffer else { break }
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(access, with: encoder, instances: 1)
         }
-        if let enclosure = scene.bronzeEnclosureMesh, let buffer = enclosureIdentityBuffer {
+        for enclosure in [scene.bronzeEnclosureMesh, scene.bronzeCommunal?.banks].compactMap({ $0 }) {
+            guard let buffer = enclosureIdentityBuffer else { break }
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(enclosure, with: encoder, instances: 1)
         }
