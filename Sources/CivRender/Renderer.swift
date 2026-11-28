@@ -323,6 +323,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var neolithicHomesAtBronzeBoundary: (seed: UInt64, homes: [NeolithicInheritance.Home])?
     private(set) var neolithicBarrow: NeolithicBarrow.Placement?
     private(set) var neolithicHerds: [NeolithicHerds.Herd] = []
+    private(set) var bronzeHerds: [BronzeHerds.Group] = []
     private(set) var neolithicHerdClearance: NeolithicHerds.Clearance?
     private var hearthSources: [HearthEffects.Source] = []
     private(set) var submittedHearthLights: [SIMD4<Float>] = []
@@ -845,6 +846,10 @@ final class Renderer: NSObject, MTKViewDelegate {
                 batch.update(harvest.props[part, default: []], device: context.device)
             }
         }
+        bronzeHerds = bronzeSite.map { site in
+            BronzeHerds.plan(in: scene, geometry: geometry, routines: bronzePeople,
+                             harvest: bronzeHarvest, site: site, seed: simulation.seed)
+        } ?? []
         neolithicBarrow = nil
         if neolithic {
             neolithicHarvest = harvest
@@ -1929,10 +1934,13 @@ final class Renderer: NSObject, MTKViewDelegate {
         personLegBatch.update(legs, device: context.device)
         personArmBatch.update(arms, device: context.device)
 
-        if Era.at(reviewYear) == .neolithic {
-            let placements = neolithicHerds.flatMap { $0.placements(at: time, in: scene) }
+        let era = Era.at(reviewYear)
+        if era == .neolithic || era == .bronze {
+            let placements = era == .neolithic
+                ? neolithicHerds.flatMap { $0.placements(at: time, in: scene) }
+                : bronzeHerds.flatMap(\.members)
             let byPose = Dictionary(grouping: placements, by: { $0.pose.index })
-            for (pose, batch) in neolithicLivestockBatches {
+            for (pose, batch) in livestockBatches {
                 batch.update(byPose[pose.index, default: []].map(\.instance), device: context.device)
             }
             animalBatch.update([], device: context.device)
@@ -2233,7 +2241,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 512)
     }()
 
-    private lazy var neolithicLivestockBatches: [(NeolithicLivestock.Pose, InstanceBatch)] =
+    private lazy var livestockBatches: [(NeolithicLivestock.Pose, InstanceBatch)] =
         NeolithicLivestock.poses.compactMap { pose in
             guard let asset = try? CivMesh.load(named: pose.path + ".civmesh"),
                   let mesh = try? Mesh(device: context.device, vertices: asset.vertices, indices: asset.indices)
@@ -2242,8 +2250,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
 
     func submittedLivestock(_ pose: NeolithicLivestock.Pose) -> [InstanceData] {
-        guard buildingAtlas != nil, Era.at(reviewYear) == .neolithic,
-              let batch = neolithicLivestockBatches.first(where: { $0.0 == pose })?.1 else { return [] }
+        let era = Era.at(reviewYear)
+        guard buildingAtlas != nil, era == .neolithic || era == .bronze,
+              let batch = livestockBatches.first(where: { $0.0 == pose })?.1 else { return [] }
         return readInstances(batch)
     }
 
@@ -2252,7 +2261,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             return Array(repeating: 0, count: NeolithicLivestock.poses.count)
         }
         var counts = Array(repeating: 0, count: NeolithicLivestock.poses.count)
-        for (pose, batch) in neolithicLivestockBatches { counts[pose.index] = batch.count }
+        for (pose, batch) in livestockBatches { counts[pose.index] = batch.count }
         return counts
     }
 
@@ -3192,7 +3201,9 @@ final class Renderer: NSObject, MTKViewDelegate {
                     encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                     draw(batch.mesh, with: encoder, instances: batch.count)
                 }
-                for (_, batch) in neolithicLivestockBatches where batch.count > 0 {
+            }
+            if era == .neolithic || era == .bronze {
+                for (_, batch) in livestockBatches where batch.count > 0 {
                     encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                     draw(batch.mesh, with: encoder, instances: batch.count)
                 }

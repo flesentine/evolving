@@ -55,6 +55,7 @@ func usage() -> Never {
       civheadless bronzecraftcheck <review-directory>
       civheadless bronzeworkcheck <review-directory>
       civheadless bronzeharvestcheck <review-directory>
+      civheadless bronzeherdplacementcheck <review-directory>
       civheadless neolithicyards <directory>
       civheadless neolithicprops <directory>
       civheadless neolithicpeople <directory>
@@ -251,6 +252,12 @@ case "bronzeharvestcheck":
     do {
         try BronzeHarvestCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
     } catch { fail("Bronze harvest check failed — \(error)") }
+
+case "bronzeherdplacementcheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try BronzeHerdPlacementCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("Bronze herd placement check failed — \(error)") }
 
 case "neolithictransition":
     guard arguments.count == 3 else { usage() }

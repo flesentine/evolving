@@ -1,0 +1,24 @@
+{
+  "animationTime" : 24,
+  "eye" : [
+    0.19575204,
+    0.037706606,
+    0.08082417
+  ],
+  "fov" : 43,
+  "height" : 800,
+  "hour" : 14.1,
+  "precipitation" : 0,
+  "provenance" : "BRZ-09 seed 8 paddock-overhead",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.19795814,
+    0.022443831,
+    0.08285717
+  ],
+  "width" : 1280,
+  "year" : 1450
+}
