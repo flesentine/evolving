@@ -1,0 +1,24 @@
+{
+  "animationTime" : 24,
+  "eye" : [
+    0.18467455,
+    0.02928586,
+    0.05034658
+  ],
+  "fov" : 36,
+  "height" : 800,
+  "hour" : 14.1,
+  "precipitation" : 0,
+  "provenance" : "BRZ-09 seed 8 pasture",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.17767455,
+    0.02473586,
+    0.05734658
+  ],
+  "width" : 1280,
+  "year" : 1450
+}
