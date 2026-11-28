@@ -32,6 +32,8 @@ enum CityBuilder {
         var activityCandidates: [[TownActivity]] = []
         var neolithicEntrances: [NeolithicYards.Entrance] = []
         var neolithicHomes: [NeolithicInheritance.Home] = []
+        var bronzeHomes: [BronzeInheritance.Home] = []
+        var aqueductBoxes: [InstanceData] = []
         var bronzeLayout = BronzeLayout.Layout()
     }
 
@@ -141,6 +143,10 @@ enum CityBuilder {
                 site.solid.intersectsFootprint(RiverPlacement.transformed(box, by: $0.model))
             }
             if let field = riverField { RiverPlacement.filter(&geometry, field: field) }
+            let submitted = geometry.buildings
+            geometry.bronzeHomes.removeAll { home in
+                submitted[home.path]?.contains { $0.model == home.instance.model } != true
+            }
             return geometry
         }
 
@@ -715,8 +721,10 @@ enum CityBuilder {
         }
 
         if let aqueduct = plan.aqueduct {
+            let firstBox = geometry.boxes.count
             appendAqueduct(aqueduct, width: plan.cell * 0.22,
                            terrain: terrain, into: &geometry)
+            geometry.aqueductBoxes.append(contentsOf: geometry.boxes[firstBox...])
         }
 
         if scar > 0.15 {

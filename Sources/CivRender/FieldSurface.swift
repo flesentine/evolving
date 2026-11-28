@@ -32,6 +32,8 @@ enum FieldSurface {
 
         init() {}
 
+        var isEmpty: Bool { polygons.isEmpty }
+
         init(mesh: Mesh?) {
             guard let mesh, let indexBuffer = mesh.indexBuffer else { return }
             let vertices = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
@@ -144,6 +146,35 @@ enum FieldSurface {
             }
         }
         return pieces
+    }
+
+    /// Clip uploaded ribbons around reserved pads without resampling or
+    /// offsetting the triangles outside the pads.
+    static func exclude(_ clearance: Mask, from vertices: inout [Vertex], indices: inout [UInt32]) {
+        guard !clearance.isEmpty else { return }
+        var remaining: [UInt32] = []
+        remaining.reserveCapacity(indices.count)
+        for i in stride(from: 0, to: indices.count, by: 3) {
+            let face = indices[i..<(i + 3)]
+            let triangle = face.map { vertices[Int($0)] }
+            let obstacles = clearance.nearby(triangle).filter {
+                abs(RiverPolygon.area(RiverGeometryChecks.intersection(triangle, $0))) > RiverPolygon.areaEpsilon
+            }
+            guard !obstacles.isEmpty else {
+                remaining.append(contentsOf: face)
+                continue
+            }
+            let winding = RiverPolygon.area(triangle)
+            for var piece in cut(triangle, around: obstacles) {
+                if RiverPolygon.area(piece) * winding < 0 { piece.reverse() }
+                let base = UInt32(vertices.count)
+                vertices.append(contentsOf: piece)
+                for corner in 1..<(piece.count - 1) {
+                    remaining.append(contentsOf: [base, base + UInt32(corner), base + UInt32(corner + 1)])
+                }
+            }
+        }
+        indices = remaining
     }
 
     private static func dryGround(_ polygon: [Vertex]) -> [Vertex] {

@@ -617,6 +617,27 @@ final class WorldScene {
                       width: Float,
                       surface: RoadSurface,
                       bridge: BridgeStyle) throws {
+        let roads = roadGeometry(segments, color: color, bridgeColor: bridgeColor,
+                                 marking: marking, width: width, surface: surface, bridge: bridge)
+        roadMesh = roads.indices.isEmpty ? nil : try Mesh(device: device, vertices: roads.vertices, indices: roads.indices)
+        roadFieldMask = nil
+        roadBridges = roads.crossings
+        unbridgedRoadPoints = roads.unbridged
+        bridgeDrivePaths = roads.drivePaths
+    }
+
+    func bronzeRoadFootprint(for simulation: Simulation) -> FieldSurface.Mask {
+        let style = Renderer.roadStyle(for: .bronze)
+        let segments = RoadBuilder.segments(for: simulation, terrain: terrain)
+        let roads = roadGeometry(segments, color: style.color, bridgeColor: style.bridge, marking: style.marking,
+                                 width: style.width, surface: .forRoad(.bronze), bridge: .forEra(.bronze))
+        return FieldSurface.Mask(vertices: roads.vertices, indices: roads.indices)
+    }
+
+    private func roadGeometry(_ segments: [RoadBuilder.Segment], color: SIMD3<Float>, bridgeColor: SIMD3<Float>,
+                              marking: SIMD3<Float>?, width: Float, surface: RoadSurface, bridge: BridgeStyle)
+        -> (vertices: [Vertex], indices: [UInt32], crossings: [RoadBridge.Crossing],
+            unbridged: [SIMD2<Float>], drivePaths: [Int: RoadBridge.DrivePath]) {
         var vertices: [Vertex] = []
         var indices: [UInt32] = []
         var crossings: [RoadBridge.Crossing] = []
@@ -699,19 +720,7 @@ final class WorldScene {
             }
         }
 
-        guard vertices.count >= 3, indices.count >= 3 else {
-            roadMesh = nil
-            roadFieldMask = nil
-            roadBridges = []
-            unbridgedRoadPoints = []
-            bridgeDrivePaths = [:]
-            return
-        }
-        roadMesh = try Mesh(device: device, vertices: vertices, indices: indices)
-        roadFieldMask = nil
-        roadBridges = crossings
-        unbridgedRoadPoints = unbridged
-        bridgeDrivePaths = drivePaths
+        return indices.isEmpty ? ([], [], [], [], [:]) : (vertices, indices, crossings, unbridged, drivePaths)
     }
 
     /// A cambered five-vertex ribbon: shoulders, wheel tracks and a raised
@@ -776,7 +785,8 @@ final class WorldScene {
 
     func rebuildStreets(_ lines: [CityBuilder.StreetLine],
                         color: SIMD3<Float>,
-                        surface: RoadSurface) throws {
+                        surface: RoadSurface,
+                        clearance: FieldSurface.Mask = FieldSurface.Mask()) throws {
         var vertices: [Vertex] = []
         var indices: [UInt32] = []
         for (lineIndex, line) in lines.enumerated() {
@@ -803,6 +813,7 @@ final class WorldScene {
             }
         }
 
+        FieldSurface.exclude(clearance, from: &vertices, indices: &indices)
         activityStreets = FieldSurface.Mask()
         guard vertices.count >= 3, indices.count >= 3 else {
             streetMesh = nil

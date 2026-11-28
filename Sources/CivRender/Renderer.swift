@@ -321,6 +321,9 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var bronzeWalks: [Int32: [BronzeLayout.Walk]] = [:]
     private(set) var bronzeCourts: [SIMD2<Float>] = []
     private var neolithicHomesAtBronzeBoundary: (seed: UInt64, homes: [NeolithicInheritance.Home])?
+    private var bronzeHomesAtClassicalBoundary: (seed: UInt64, homes: [BronzeInheritance.Home])?
+    private(set) var classicalBronzeHomes: [BronzeInheritance.Home] = []
+    private var classicalHomeClearance = FieldSurface.Mask()
     private(set) var neolithicBarrow: NeolithicBarrow.Placement?
     private(set) var neolithicHerds: [NeolithicHerds.Herd] = []
     private(set) var bronzeHerds: [BronzeHerds.Group] = []
@@ -688,28 +691,38 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
 
         let bronze = simulation.era == .bronze
+        let classical = simulation.era == .classical
         updateTrees(for: simulation)
         var bronzeSite: BronzeLayout.Site?
+        var classicalSite: BronzeLayout.Site?
         var inheritedHomes: [NeolithicInheritance.Home] = []
-        if bronze {
+        classicalBronzeHomes = []
+        if bronze || classical {
             if neolithicHomesAtBronzeBoundary?.seed != simulation.seed {
                 neolithicHomesAtBronzeBoundary = (simulation.seed,
                     NeolithicInheritance.boundaryHomes(for: simulation, in: scene))
             }
             inheritedHomes = neolithicHomesAtBronzeBoundary?.homes ?? []
-            var site = BronzeLayout.Site(terrain: scene.terrain, river: scene.riverField,
-                renderedGround: scene.renderedTerrainHeight(at:),
-                roads: scene.activityRoads, banks: scene.riverBankFootprint)
             let trees = renderedTreeOrigins()
-            let trunk: Float = 0.55 / RiverGraph.metresPerUnit
-            for tree in trees.conifers + trees.broadleaves {
-                let p = NeolithicPeople.xz(tree)
-                site.solid.insertFootprint([
-                    p + SIMD2(-trunk, -trunk), p + SIMD2(trunk, -trunk),
-                    p + SIMD2(trunk, trunk), p + SIMD2(-trunk, trunk),
-                ])
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                                                   treeOrigins: trees.conifers + trees.broadleaves)
+            if bronze {
+                bronzeSite = site
+            } else {
+                if bronzeHomesAtClassicalBoundary?.seed != simulation.seed {
+                    bronzeHomesAtClassicalBoundary = (simulation.seed,
+                        BronzeInheritance.boundaryHomes(for: simulation, in: scene, neolithicHomes: inheritedHomes))
+                }
+                for (batch, mesh) in [(roadPropBatch, scene.cubeMesh), (roadPropGableBatch, scene.gableMesh),
+                                      (crestBatch, scene.crestMesh), (townSignBatch, scene.signPlateMesh)] {
+                    let buffer = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
+                    let bounds = RiverPlacement.bounds(Array(UnsafeBufferPointer(start: buffer, count: mesh.vertexCount)))
+                    for item in readInstances(batch) {
+                        site.solid.insertFootprint(RiverPlacement.transformed(bounds, by: item.model))
+                    }
+                }
+                classicalSite = site
             }
-            bronzeSite = site
         }
         var geometry = CityBuilder.build(settlements: simulation.settlements,
                                          era: simulation.era,
@@ -720,6 +733,12 @@ final class Renderer: NSObject, MTKViewDelegate {
                                          renderedGround: scene.renderedTerrainHeight(at:),
                                          renderedTint: scene.renderedTerrainTint(at:),
                                          bronzeSite: bronzeSite, inheritedHomes: inheritedHomes)
+        if var site = classicalSite {
+            BronzeInheritance.reserveCivicWorks(geometry, in: &site)
+            classicalBronzeHomes = BronzeInheritance.select(bronzeHomesAtClassicalBoundary?.homes ?? [],
+                settlements: simulation.settlements, site: site)
+        }
+        classicalHomeClearance = BronzeInheritance.retain(classicalBronzeHomes, in: &geometry)
         neolithicReferenceStage = nil
         if showsNeolithicReference, simulation.seed == NeolithicReference.seed,
            simulation.year == NeolithicReference.year, let settlement = simulation.largestSettlement() {
@@ -737,7 +756,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         do {
             try scene.rebuildStreets(geometry.streetLines,
                                      color: streetStyle.color * 0.58,
-                                     surface: RoadSurface.forStreet(simulation.era))
+                                     surface: RoadSurface.forStreet(simulation.era), clearance: classicalHomeClearance)
         } catch {
             NSLog("Evolving: street mesh failed — \(error)")
         }
@@ -887,6 +906,14 @@ final class Renderer: NSObject, MTKViewDelegate {
 
     func submittedPersonOrigins() -> [SIMD2<Float>] {
         readInstances(personBatch).map { NeolithicPeople.xz($0.model.columns.3) }
+    }
+
+    func submittedStructureFootprints() -> [[SIMD2<Float>]] {
+        [(boxBatch, RiverPlacement.unitBoxBounds), (coneBatch, RiverPlacement.bounds(Geometry.cone())),
+         (gableBatch, RiverPlacement.bounds(Geometry.gable())), (archBatch, RiverPlacement.bounds(Geometry.arch()))]
+            .flatMap { batch, bounds in
+                readInstances(batch).map { RiverPlacement.transformed(bounds, by: $0.model) }
+            }
     }
 
     func submittedBarrow() -> (instances: [InstanceData], vertices: [Vertex]) {
@@ -1783,6 +1810,13 @@ final class Renderer: NSObject, MTKViewDelegate {
                     let span = max(run, grid.cell)
                     let lane = Float(k) - floor(Float(k) / lanes) * lanes - (lanes - 1) * 0.5
                     let lateral = lane * grid.cell * 0.22
+                    if !classicalHomeClearance.isEmpty {
+                        let alongAxis = axis == 0 ? dir : perp
+                        let crossAxis = axis == 0 ? perp : dir
+                        let middle = SIMD2(grid.x, grid.z) + crossAxis * (offset + lateral)
+                        let walk = BronzeLayout.Walk(a: middle - alongAxis * span, b: middle + alongAxis * span)
+                        if classicalHomeClearance.intersectsFootprint(walk.outline) { continue }
+                    }
                     let speed = 0.010 + h2 * 0.014
                     let t = (time * speed / span + h3).truncatingRemainder(dividingBy: 2)
                     let travelling = t <= 1
