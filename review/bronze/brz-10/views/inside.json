@@ -1,0 +1,24 @@
+{
+  "animationTime" : 18.421738,
+  "eye" : [
+    0.029221699,
+    0.02953924,
+    -0.13336809
+  ],
+  "fov" : 49,
+  "height" : 800,
+  "hour" : 14.1,
+  "precipitation" : 0,
+  "provenance" : "BRZ-10 sheep using the submitted paddock gate",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.022257837,
+    0.02458924,
+    -0.13193035
+  ],
+  "width" : 1280,
+  "year" : 1450
+}
