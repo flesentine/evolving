@@ -90,12 +90,14 @@ enum BronzeHerdPlacementCheck {
             }
         }
         let members = groups.flatMap(\.members)
+        guard let time = renderer.lastReviewView?.animationTime else { throw Failure("Missing rendered herd frame") }
+        let visible = groups.flatMap { $0.placements(at: time, in: scene) }
         let poses = NeolithicLivestock.poses
         let submitted = poses.map { renderer.submittedLivestock($0).map(\.model) }
-        guard submitted == poses.map({ pose in members.filter { $0.pose == pose }.map(\.instance.model) })
+        guard submitted == poses.map({ pose in visible.filter { $0.pose == pose }.map(\.instance.model) })
         else { throw Failure("Herd plans and submitted draws disagree") }
         let assets = poses.map { pose in
-            submitted[pose.index].isEmpty ? [] : RiverPlacement.authoredVertices(pose.path)
+            members.contains(where: { $0.pose == pose }) ? RiverPlacement.authoredVertices(pose.path) : []
         }
         var submittedAnimals = FieldSurface.Mask()
         for group in groups {
@@ -144,7 +146,7 @@ enum BronzeHerdPlacementCheck {
             let yardCount = groups.count - penCount - pastureCount
             print("PASS seed \(seed) year \(Int(year)): \(members.count) animals, \(penCount) stocked paddocks, \(pastureCount) pasture groups, \(yardCount) yard-edge groups")
         }
-        return submitted
+        return poses.map { pose in members.filter { $0.pose == pose }.map(\.instance.model) }
     }
 
     private static func captureViews(_ renderer: Renderer, directory: URL) throws {

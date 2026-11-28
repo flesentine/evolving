@@ -72,11 +72,26 @@ enum NeolithicLivestock {
 
     static func hoovesSupported(_ pose: Pose, by model: simd_float4x4, in scene: WorldScene) -> Bool {
         let points = supportingHooves[pose.index]
-        return points.count >= 2 && points.allSatisfy { point in
-            let sole = model * SIMD4(point, 1)
-            let ground = scene.renderedTerrainHeight(at: SIMD2(sole.x, sole.z))
-            return abs(sole.y - ground) <= 0.10 / metres
+        return points.count >= 2 && points.allSatisfy {
+            abs(hoofOffset($0, by: model, in: scene)) <= 0.10 / metres
         }
+    }
+
+    static func hoofRelief(_ pose: Pose, by model: simd_float4x4, in scene: WorldScene) -> ClosedRange<Float>? {
+        let points = supportingHooves[pose.index]
+        guard points.count >= 2 else { return nil }
+        var low = Float.infinity, high = -Float.infinity
+        for point in points {
+            let offset = hoofOffset(point, by: model, in: scene)
+            low = min(low, offset)
+            high = max(high, offset)
+        }
+        return low...high
+    }
+
+    private static func hoofOffset(_ point: SIMD3<Float>, by model: simd_float4x4, in scene: WorldScene) -> Float {
+        let sole = model * SIMD4(point, 1)
+        return scene.renderedTerrainHeight(at: SIMD2(sole.x, sole.z)) - sole.y
     }
 
     static func model(at point: SIMD2<Float>, heading: Float, scale: Float,

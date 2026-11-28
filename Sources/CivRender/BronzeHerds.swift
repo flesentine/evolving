@@ -1,7 +1,6 @@
 import simd
 
-/// Bronze Age livestock occupy dry group sites. Positions remain fixed
-/// until the movement routes are introduced.
+/// Bronze Age livestock occupy dry group sites and move on reserved routes.
 enum BronzeHerds {
     typealias Species = NeolithicLivestock.Species
     private static let metres = RiverGraph.metresPerUnit
@@ -17,6 +16,13 @@ enum BronzeHerds {
         let centre: SIMD2<Float>
         let outline: [SIMD2<Float>]
         let members: [NeolithicLivestock.Placement]
+        var routes: [BronzeHerdMotion.Route?] = []
+
+        func placements(at time: Float, in scene: WorldScene) -> [NeolithicLivestock.Placement] {
+            zip(members, routes).map { member, route in
+                route?.placement(at: time, in: scene) ?? member
+            }
+        }
     }
 
     /// Reserve the nominal opening as well as the submitted approach. A
@@ -50,11 +56,12 @@ enum BronzeHerds {
             site.solid.insertFootprint(RiverPlacement.transformed(bundleBounds, by: station.bundles.model))
         }
         var pens = FieldSurface.Mask()
+        var gates = FieldSurface.Mask()
         for pen in scene.bronzePens {
             let footprints = BronzeEnclosures.footprints(pen)
             pens.insertFootprint(pen.outline)
             for strip in footprints.dropFirst() { site.solid.insertFootprint(strip) }
-            site.solid.insertFootprint(gateAisle(pen))
+            gates.insertFootprint(gateAisle(pen))
         }
         let paths = scene.activityStreets
         let approach = FieldSurface.Mask(mesh: scene.bronzeAccessMesh)
@@ -103,6 +110,7 @@ enum BronzeHerds {
                   rise.max()! - rise.min()! <= simd_distance(outline[0], outline[2]) * grade,
                   site.clear(outline, margin: 0.4 / metres), !used.intersectsFootprint(outline),
                   !paths.intersectsFootprint(outline), !approach.intersectsFootprint(outline),
+                  !gates.intersectsFootprint(outline),
                   !fields.intersectsFootprint(outline), !cereals.intersectsFootprint(outline)
             else { return nil }
             if let pen {
@@ -172,6 +180,26 @@ enum BronzeHerds {
                 }
             }
         }
+        let routes = BronzeHerdMotion.plan(groups, in: scene, seed: seed) { outline, pen, crossesGate in
+            guard site.clear(outline, margin: 0.4 / metres),
+                  BronzeHome.foundationSamples(outline).allSatisfy(site.dry),
+                  !paths.intersectsFootprint(outline), !fields.intersectsFootprint(outline),
+                  !cereals.intersectsFootprint(outline) else { return false }
+            if crossesGate {
+                // The crossing can use its own submitted approach and gate.
+                return !scene.bronzePens.contains { other in
+                    guard other.town != pen?.town else { return false }
+                    var otherAccess = FieldSurface.Mask()
+                    otherAccess.insertFootprint(other.outline)
+                    for walk in other.access { otherAccess.insertFootprint(walk.outline) }
+                    return otherAccess.intersectsFootprint(outline)
+                }
+            }
+            guard !approach.intersectsFootprint(outline), !gates.intersectsFootprint(outline) else { return false }
+            if let pen { return outline.allSatisfy { contains($0, in: pen) } }
+            return !pens.intersectsFootprint(outline)
+        }
+        for index in groups.indices { groups[index].routes = routes[index] }
         return groups
     }
 

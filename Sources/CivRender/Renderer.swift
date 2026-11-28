@@ -1938,7 +1938,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         if era == .neolithic || era == .bronze {
             let placements = era == .neolithic
                 ? neolithicHerds.flatMap { $0.placements(at: time, in: scene) }
-                : bronzeHerds.flatMap(\.members)
+                : bronzeHerds.flatMap { $0.placements(at: time, in: scene) }
             let byPose = Dictionary(grouping: placements, by: { $0.pose.index })
             for (pose, batch) in livestockBatches {
                 batch.update(byPose[pose.index, default: []].map(\.instance), device: context.device)
