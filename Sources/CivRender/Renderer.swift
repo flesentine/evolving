@@ -115,6 +115,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private let identityBatch: InstanceBatch
     private var roadIdentityBuffer: MTLBuffer?
     private var yardIdentityBuffer: MTLBuffer?
+    private var enclosureIdentityBuffer: MTLBuffer?
     private var streetIdentityBuffer: MTLBuffer?
     private var fieldIdentityBuffer: MTLBuffer?
     private var cerealIdentityBuffer: MTLBuffer?
@@ -313,14 +314,21 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var hasFocus = false
     private(set) var townActivities: [TownActivity] = []
     private(set) var neolithicPeople: [NeolithicPeople.Routine] = []
+    private(set) var bronzePeople: [BronzePeople.Routine] = []
+    private var bronzeAmbientWalks: [Int32: [BronzeLayout.Walk]] = [:]
     private(set) var neolithicHarvest = NeolithicHarvest.Layout()
-    private var inheritedHomeFootprints = FieldSurface.Mask()
-    private var bronzeWalksClear: [Int: Bool] = [:]
-    private var neolithicHomesAtBronzeBoundary: [NeolithicInheritance.Home]?
+    private(set) var bronzeHarvest: [BronzeHarvest.Station] = []
+    private(set) var bronzeWalks: [Int32: [BronzeLayout.Walk]] = [:]
+    private(set) var bronzeCourts: [SIMD2<Float>] = []
+    private var neolithicHomesAtBronzeBoundary: (seed: UInt64, homes: [NeolithicInheritance.Home])?
+    private var bronzeHomesAtClassicalBoundary: (seed: UInt64, homes: [BronzeInheritance.Home])?
+    private(set) var classicalBronzeHomes: [BronzeInheritance.Home] = []
+    private var classicalHomeClearance = FieldSurface.Mask()
     private(set) var neolithicBarrow: NeolithicBarrow.Placement?
     private(set) var neolithicHerds: [NeolithicHerds.Herd] = []
+    private(set) var bronzeHerds: [BronzeHerds.Group] = []
     private(set) var neolithicHerdClearance: NeolithicHerds.Clearance?
-    private var hearthSources: [NeolithicHearth.Source] = []
+    private var hearthSources: [HearthEffects.Source] = []
     private(set) var submittedHearthLights: [SIMD4<Float>] = []
     private var submittedHearthPuffCount = 0
     private var carPaths: [CarPath] = []
@@ -481,6 +489,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                              device: device)
         roadIdentityBuffer = Renderer.makeIdentityBuffer(device: device, material: 11)
         yardIdentityBuffer = Renderer.makeIdentityBuffer(device: device, material: 19)
+        enclosureIdentityBuffer = Renderer.makeIdentityBuffer(device: device, material: 2)
         streetIdentityBuffer = Renderer.makeIdentityBuffer(device: device, material: 12)
         fieldIdentityBuffer = Renderer.makeIdentityBuffer(device: device, material: 5)
         cerealIdentityBuffer = Renderer.makeIdentityBuffer(device: device, material: 21)
@@ -619,26 +628,6 @@ final class Renderer: NSObject, MTKViewDelegate {
     func updateScene(_ simulation: Simulation, refreshRoads: Bool = false) {
         reviewSeed = simulation.seed; reviewYear = simulation.year
         livingSettlements = simulation.settlements.filter { $0.isAlive }
-        var geometry = CityBuilder.build(settlements: simulation.settlements,
-                                         era: simulation.era,
-                                         year: simulation.year,
-                                         terrain: scene.terrain,
-                                         seed: simulation.seed,
-                                         riverField: scene.riverField,
-                                         renderedGround: scene.renderedTerrainHeight(at:),
-                                         renderedTint: scene.renderedTerrainTint(at:))
-        neolithicReferenceStage = nil
-        if showsNeolithicReference, simulation.seed == NeolithicReference.seed,
-           simulation.year == NeolithicReference.year, let settlement = simulation.largestSettlement() {
-            neolithicReferenceStage = NeolithicReference.stage(&geometry, scene: scene, settlement: settlement)
-        }
-        coneBatch.update(geometry.cones, device: context.device)
-        gableBatch.update(geometry.gables, device: context.device)
-        archBatch.update(geometry.arches, device: context.device)
-        updateTrees(for: simulation)
-        smokeEmitters = geometry.smoke
-        streetGrids = geometry.streets
-
         if let largest = simulation.largestSettlement() {
             let target = SIMD3<Float>(largest.x, 0, largest.z)
             let updatedPoint = hasFocus ? focusPoint + (target - focusPoint) * 0.25 : target
@@ -658,12 +647,14 @@ final class Renderer: NSObject, MTKViewDelegate {
             autoFocusTransition = nil
         }
 
-        // Roads only change when a settlement appears or the era (and with it
-        // the road surface) changes, so the A* pass is not run every frame.
-        let alive = simulation.settlements.reduce(0) { $1.isAlive ? $0 + 1 : $0 }
-        if refreshRoads || alive != lastRoadSettlementCount || simulation.era != lastRoadEra {
-            lastRoadSettlementCount = alive
+        // Road trims and attachment choices depend on settlement populations,
+        // not just the living count, so refresh whenever any routed input
+        // changes. This keeps Bronze site reservations independent of whichever
+        // year's roads happened to be cached last.
+        let roadInputs = simulation.settlements.map(RoadInput.init)
+        if refreshRoads || simulation.era != lastRoadEra || roadInputs != lastRoadInputs {
             lastRoadEra = simulation.era
+            lastRoadInputs = roadInputs
             let segments = RoadBuilder.segments(for: simulation, terrain: scene.terrain)
             let style = Renderer.roadStyle(for: simulation.era)
             do {
@@ -701,13 +692,73 @@ final class Renderer: NSObject, MTKViewDelegate {
             rebuildRailPath(segments, era: simulation.era)
         }
 
+        let bronze = simulation.era == .bronze
+        let classical = simulation.era == .classical
+        updateTrees(for: simulation)
+        var bronzeSite: BronzeLayout.Site?
+        var classicalSite: BronzeLayout.Site?
+        var inheritedHomes: [NeolithicInheritance.Home] = []
+        classicalBronzeHomes = []
+        if bronze || classical {
+            if neolithicHomesAtBronzeBoundary?.seed != simulation.seed {
+                neolithicHomesAtBronzeBoundary = (simulation.seed,
+                    NeolithicInheritance.boundaryHomes(for: simulation, in: scene))
+            }
+            inheritedHomes = neolithicHomesAtBronzeBoundary?.homes ?? []
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                                                   treeOrigins: trees.conifers + trees.broadleaves)
+            if bronze {
+                bronzeSite = site
+            } else {
+                if bronzeHomesAtClassicalBoundary?.seed != simulation.seed {
+                    bronzeHomesAtClassicalBoundary = (simulation.seed,
+                        BronzeInheritance.boundaryHomes(for: simulation, in: scene, neolithicHomes: inheritedHomes))
+                }
+                for (batch, mesh) in [(roadPropBatch, scene.cubeMesh), (roadPropGableBatch, scene.gableMesh),
+                                      (crestBatch, scene.crestMesh), (townSignBatch, scene.signPlateMesh)] {
+                    let buffer = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
+                    let bounds = RiverPlacement.bounds(Array(UnsafeBufferPointer(start: buffer, count: mesh.vertexCount)))
+                    for item in readInstances(batch) {
+                        site.solid.insertFootprint(RiverPlacement.transformed(bounds, by: item.model))
+                    }
+                }
+                classicalSite = site
+            }
+        }
+        var geometry = CityBuilder.build(settlements: simulation.settlements,
+                                         era: simulation.era,
+                                         year: simulation.year,
+                                         terrain: scene.terrain,
+                                         seed: simulation.seed,
+                                         riverField: scene.riverField,
+                                         renderedGround: scene.renderedTerrainHeight(at:),
+                                         renderedTint: scene.renderedTerrainTint(at:),
+                                         bronzeSite: bronzeSite, inheritedHomes: inheritedHomes)
+        if var site = classicalSite {
+            BronzeInheritance.reserveCivicWorks(geometry, in: &site)
+            classicalBronzeHomes = BronzeInheritance.select(bronzeHomesAtClassicalBoundary?.homes ?? [],
+                settlements: simulation.settlements, site: site)
+        }
+        classicalHomeClearance = BronzeInheritance.retain(classicalBronzeHomes, in: &geometry)
+        neolithicReferenceStage = nil
+        if showsNeolithicReference, simulation.seed == NeolithicReference.seed,
+           simulation.year == NeolithicReference.year, let settlement = simulation.largestSettlement() {
+            neolithicReferenceStage = NeolithicReference.stage(&geometry, scene: scene, settlement: settlement)
+        }
+        coneBatch.update(geometry.cones, device: context.device)
+        gableBatch.update(geometry.gables, device: context.device)
+        archBatch.update(geometry.arches, device: context.device)
+        smokeEmitters = geometry.smoke
+        streetGrids = geometry.streets
+
         // The streets inside each town follow the same terrain-hugging ribbon
         // as the island roads, at town scale.
         let streetStyle = Renderer.roadStyle(for: simulation.era)
         do {
             try scene.rebuildStreets(geometry.streetLines,
                                      color: streetStyle.color * 0.58,
-                                     surface: RoadSurface.forStreet(simulation.era))
+                                     surface: RoadSurface.forStreet(simulation.era), clearance: classicalHomeClearance)
         } catch {
             NSLog("Evolving: street mesh failed — \(error)")
         }
@@ -715,8 +766,14 @@ final class Renderer: NSObject, MTKViewDelegate {
             try scene.rebuildNeolithicYards(geometry.neolithicEntrances, boxes: geometry.boxes)
             geometry.boxes.append(contentsOf: scene.neolithicYards.fences)
             geometry.boxes.append(contentsOf: scene.neolithicYards.steps)
+            if bronze { try scene.rebuildBronzeCourts(geometry.bronzeLayout.patches) }
         } catch {
             NSLog("Evolving: yard mesh failed — \(error)")
+        }
+        bronzeCourts = geometry.bronzeLayout.courts.map(\.centre)
+        let groundPaths = scene.activityStreets
+        bronzeWalks = geometry.bronzeLayout.walks.mapValues { routes in
+            routes.filter { $0.samples().allSatisfy(groundPaths.covers) }
         }
         boxBatch.update(geometry.boxes, device: context.device)
         do {
@@ -724,15 +781,27 @@ final class Renderer: NSObject, MTKViewDelegate {
         } catch {
             NSLog("Evolving: field mesh failed — \(error)")
         }
-        inheritedHomeFootprints = FieldSurface.Mask()
-        bronzeWalksClear.removeAll(keepingCapacity: true)
-        if simulation.era == .bronze {
-            if neolithicHomesAtBronzeBoundary == nil {
-                neolithicHomesAtBronzeBoundary = NeolithicInheritance.boundaryHomes(for: simulation, in: scene)
-            }
-            inheritedHomeFootprints = NeolithicInheritance.place(neolithicHomesAtBronzeBoundary ?? [],
-                settlements: livingSettlements, geometry: &geometry, scene: scene,
-                trees: readInstances(treeBatch) + readInstances(broadleafBatch))
+        do {
+            try scene.rebuildBronzeEnclosures(geometry, seed: simulation.seed, site: bronzeSite)
+        } catch {
+            NSLog("Evolving: enclosure mesh failed — \(error)")
+        }
+        bronzePeople = []
+        bronzeHarvest = []
+        if let bronzeSite {
+            let craft = BronzeCraft.place(in: scene, geometry: geometry, seed: simulation.seed, site: bronzeSite)
+            for path in craft.props.keys.sorted() { geometry.buildings[path] = craft.props[path] }
+            bronzePeople = BronzePeople.plan(in: scene, geometry: geometry, workshops: craft.workshops,
+                                            seed: simulation.seed, site: bronzeSite)
+            bronzeHarvest = BronzeHarvest.plan(in: scene, geometry: geometry, site: bronzeSite,
+                                               routines: bronzePeople, seed: simulation.seed)
+            geometry.buildings[BronzeHarvest.hearthPath] = bronzeHarvest.map(\.hearth)
+            geometry.buildings[BronzeHarvest.potPath] = bronzeHarvest.map(\.pot)
+        }
+        var workClearance = FieldSurface.Mask()
+        for routine in bronzePeople { workClearance.insertFootprint(routine.clearance) }
+        bronzeAmbientWalks = bronzeWalks.mapValues { walks in
+            walks.filter { !workClearance.intersectsFootprint($0.outline) }
         }
         for entry in buildingBatches where !NeolithicProps.paths.contains(entry.path) {
             entry.batch.update(geometry.buildings[entry.path] ?? [], device: context.device)
@@ -776,25 +845,41 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
         }
         townActivities = TownActivity.choose(geometry.activityCandidates, geometry: geometry, scene: scene)
-        hearthSources = NeolithicHearth.sources(neolithicPeople)
+        hearthSources = bronze ? bronzeHarvest.map(\.smoke) : HearthEffects.sources(neolithicPeople)
         neolithicHarvest = neolithic
             ? NeolithicHarvest.plan(in: scene, geometry: geometry, routines: neolithicPeople,
                 trees: readInstances(treeBatch) + readInstances(broadleafBatch), seed: simulation.seed,
                 reference: neolithicReferenceStage) : NeolithicHarvest.Layout()
+        var harvest = neolithicHarvest
+        if bronze {
+            harvest = NeolithicHarvest.Layout(plots: bronzeHarvest.flatMap(\.plots),
+                props: [.sheaves: bronzeHarvest.map(\.bundles)])
+        }
         do {
-            try scene.rebuildCerealBeds(neolithicHarvest.plots)
-            if neolithic {
-                let soil = FieldSurface.Mask(mesh: scene.cerealMesh)
-                NeolithicHarvest.plant(neolithicHarvest.plots, on: soil, into: &neolithicHarvest)
-            }
+            try scene.rebuildCerealBeds(harvest.plots)
+            let soil = FieldSurface.Mask(mesh: scene.cerealMesh)
+            NeolithicHarvest.plant(harvest.plots, on: soil, into: &harvest)
         } catch {
-            NSLog("Evolving: Neolithic cereal beds failed — \(error)")
+            NSLog("Evolving: cereal beds failed — \(error)")
+        }
+        if neolithic || bronze {
+            for (part, batch) in cerealBatches {
+                batch.update(harvest.props[part, default: []], device: context.device)
+            }
+        }
+        bronzeHerds = bronzeSite.map { site in
+            BronzeHerds.plan(in: scene, geometry: geometry, routines: bronzePeople,
+                             harvest: bronzeHarvest, site: site, seed: simulation.seed)
+        } ?? []
+        do {
+            try scene.rebuildBronzeCommunal(geometry, year: simulation.year, seed: simulation.seed,
+                site: bronzeSite, people: bronzePeople, harvest: bronzeHarvest, herds: bronzeHerds)
+        } catch {
+            NSLog("Evolving: communal enclosure mesh failed — \(error)")
         }
         neolithicBarrow = nil
         if neolithic {
-            for (part, batch) in neolithicHarvestBatches {
-                batch.update(neolithicHarvest.props[part, default: []], device: context.device)
-            }
+            neolithicHarvest = harvest
             let clearance = NeolithicHerds.clearance(in: scene, geometry: geometry,
                 routines: neolithicPeople, harvest: neolithicHarvest,
                 trees: readInstances(treeBatch) + readInstances(broadleafBatch))
@@ -825,6 +910,14 @@ final class Renderer: NSObject, MTKViewDelegate {
         readInstances(personBatch).map { NeolithicPeople.xz($0.model.columns.3) }
     }
 
+    func submittedStructureFootprints() -> [[SIMD2<Float>]] {
+        [(boxBatch, RiverPlacement.unitBoxBounds), (coneBatch, RiverPlacement.bounds(Geometry.cone())),
+         (gableBatch, RiverPlacement.bounds(Geometry.gable())), (archBatch, RiverPlacement.bounds(Geometry.arch()))]
+            .flatMap { batch, bounds in
+                readInstances(batch).map { RiverPlacement.transformed(bounds, by: $0.model) }
+            }
+    }
+
     func submittedBarrow() -> (instances: [InstanceData], vertices: [Vertex]) {
         guard buildingAtlas != nil,
               let entry = buildingBatches.first(where: { $0.path == NeolithicBarrow.path }),
@@ -853,9 +946,16 @@ final class Renderer: NSObject, MTKViewDelegate {
         return readInstances(batch)
     }
 
+    func submittedBronzePeople(_ part: BronzePeople.Part) -> [InstanceData] {
+        guard Era.at(reviewYear) == .bronze, buildingAtlas != nil,
+              let batch = bronzePeopleBatches.first(where: { $0.0 == part })?.1 else { return [] }
+        return readInstances(batch)
+    }
+
     func submittedHarvest(_ part: NeolithicHarvest.Part) -> [InstanceData] {
-        guard Era.at(reviewYear) == .neolithic, buildingAtlas != nil,
-              let batch = neolithicHarvestBatches.first(where: { $0.0 == part })?.1 else { return [] }
+        let era = Era.at(reviewYear)
+        guard era == .neolithic || era == .bronze, buildingAtlas != nil,
+              let batch = cerealBatches.first(where: { $0.0 == part })?.1 else { return [] }
         return readInstances(batch)
     }
 
@@ -873,6 +973,19 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
         }
         for (part, batch) in neolithicPeopleBatches {
+            batch.update(instances[part.rawValue], device: context.device)
+        }
+    }
+
+    private func updateBronzePeople(time: Float) {
+        var instances = Array(repeating: [InstanceData](), count: BronzePeople.Part.allCases.count)
+        for routine in bronzePeople {
+            BronzePeople.sample(routine, time: time, scene: scene) { part, model in
+                instances[part.rawValue].append(InstanceData(model: model, color: SIMD4(1, 1, 1, 0),
+                    material: SIMD4(9, 0, 0, 0)))
+            }
+        }
+        for (part, batch) in bronzePeopleBatches {
             batch.update(instances[part.rawValue], device: context.device)
         }
     }
@@ -1643,7 +1756,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                                           color: SIMD4(SIMD3(0.68, 0.68, 0.69), alpha)))
             }
         }
-        let hearthSmoke = NeolithicHearth.smoke(hearthSources, eye: camera.eye, time: time, rain: weatherIntensity)
+        let hearthSmoke = HearthEffects.smoke(hearthSources, eye: camera.eye, time: time, rain: weatherIntensity)
         submittedHearthPuffCount = hearthSmoke.count
         puffs.append(contentsOf: hearthSmoke)
         smokeBatch.update(puffs, device: context.device)
@@ -1671,60 +1784,68 @@ final class Renderer: NSObject, MTKViewDelegate {
             let perp = SIMD2<Float>(-sin(grid.angle), cos(grid.angle))
             let half = max(Int(ceil(grid.radius / max(grid.cell, 0.0001))), 2)
             let lanes: Float = 3
+            let isBronze = currentEra == .bronze
+            let paths = bronzeAmbientWalks[settlement.id] ?? []
+            let pedestrianCount = isBronze ? min(paths.count, 8) : 16
 
-            // People walk up and down every street in the grid, turning at the
-            // ends, so the whole town has foot traffic rather than one lane.
-            for k in 0..<16 {
+            for k in 0..<pedestrianCount {
                 let h = hash01(si * 37 + k * 11 + 7)
                 let h2 = hash01(si * 19 + k * 23 + 101)
                 let h3 = hash01(si * 31 + k * 13 + 313)
 
-                let lineIndex = Int(h3 * Float(half * 2 + 1)) - half
-                let offset = Float(lineIndex) * grid.cell
-                let axis = h < 0.5 ? 0 : 1
-                let run = sqrt(max(grid.radius * grid.radius - offset * offset, 0)) * 0.85
-                let span = max(run, grid.cell)
-
-                let lane = Float(k) - floor(Float(k) / lanes) * lanes - (lanes - 1) * 0.5
-                let lateral = lane * grid.cell * 0.22
-                if currentEra == .bronze {
-                    let key = si * 16 + k
-                    if bronzeWalksClear[key] == nil {
-                        let along = axis == 0 ? dir : perp
-                        let across = axis == 0 ? perp : dir
-                        let centre = SIMD2(grid.x, grid.z) + across * (offset + lateral)
-                        let reach = 1.5 / RiverGraph.metresPerUnit // Room for arm and leg motion.
-                        let width = across * reach
-                        // The return leg of the ambient walk reaches -2 × span.
-                        let start = centre - along * (2 * span + reach)
-                        let end = centre + along * (span + reach)
-                        bronzeWalksClear[key] = !inheritedHomeFootprints.intersectsFootprint(
-                            [start - width, end - width, end + width, start + width])
+                let position: SIMD2<Float>
+                let facing: Float
+                if isBronze {
+                    let walk = paths[k * paths.count / pedestrianCount]
+                    let delta = walk.b - walk.a
+                    let speed = (0.75 + h2 * 0.40) / RiverGraph.metresPerUnit
+                    let phase = (time * speed / simd_length(delta) + h3)
+                        .truncatingRemainder(dividingBy: 2)
+                    let direction = phase <= 1 ? delta : -delta
+                    position = walk.a + delta * (phase <= 1 ? phase : 2 - phase)
+                    facing = atan2(direction.x, direction.y)
+                } else {
+                    let lineIndex = Int(h3 * Float(half * 2 + 1)) - half
+                    let offset = Float(lineIndex) * grid.cell
+                    let axis = h < 0.5 ? 0 : 1
+                    let run = sqrt(max(grid.radius * grid.radius - offset * offset, 0)) * 0.85
+                    let span = max(run, grid.cell)
+                    let lane = Float(k) - floor(Float(k) / lanes) * lanes - (lanes - 1) * 0.5
+                    let lateral = lane * grid.cell * 0.22
+                    if !classicalHomeClearance.isEmpty {
+                        let alongAxis = axis == 0 ? dir : perp
+                        let crossAxis = axis == 0 ? perp : dir
+                        let middle = SIMD2(grid.x, grid.z) + crossAxis * (offset + lateral)
+                        // The legacy return leg reaches -2 × span. Reserve
+                        // the full lane without changing the pedestrian motion.
+                        let walk = BronzeLayout.Walk(a: middle - alongAxis * (2 * span),
+                                                     b: middle + alongAxis * span)
+                        if classicalHomeClearance.intersectsFootprint(walk.outline) { continue }
                     }
-                    if bronzeWalksClear[key] == false { continue }
+                    let speed = 0.010 + h2 * 0.014
+                    let t = (time * speed / span + h3).truncatingRemainder(dividingBy: 2)
+                    let travelling = t <= 1
+                    let along = (travelling ? t * 2 - 1 : 2 - t * 2) * span
+                    let lx = axis == 0 ? along : offset + lateral
+                    let lz = axis == 0 ? offset + lateral : along
+                    position = SIMD2(grid.x + dir.x * lx + perp.x * lz,
+                                     grid.z + dir.y * lx + perp.y * lz)
+                    let walkAngle = axis == 0 ? grid.angle : grid.angle + Float.pi / 2
+                    facing = walkAngle + (travelling ? 0 : Float.pi)
                 }
-                let speed = 0.010 + h2 * 0.014
-                let t = (time * speed / span + h3).truncatingRemainder(dividingBy: 2)
-                let travelling = t <= 1
-                let along = (travelling ? t * 2 - 1 : 2 - t * 2) * span
-                let sign: Float = travelling ? 1 : -1
-
-                let lx = axis == 0 ? along : offset + lateral
-                let lz = axis == 0 ? offset + lateral : along
-                let x = grid.x + dir.x * lx + perp.x * lz
-                let z = grid.z + dir.y * lx + perp.y * lz
-                let position = SIMD2(x, z)
+                let x = position.x, z = position.y
                 guard neolithicReferenceStage?.containsStagedYard(position) != true else { continue }
-                let ground = scene.terrain.interpolatedHeight(x: x, z: z)
-                guard ground > 0.006, !scene.terrain.isWater(x: x, z: z),
-                      scene.riverField.waterLevel(at: position) == nil
-                else { continue }
+                let ground = isBronze
+                    ? scene.activityStreets.height(at: position) ?? scene.renderedTerrainHeight(at: position)
+                    : scene.terrain.interpolatedHeight(x: x, z: z)
+                guard ground > (isBronze ? 0.35 / RiverGraph.metresPerUnit : 0.006),
+                      !scene.terrain.isWater(x: x, z: z),
+                      scene.riverField.waterLevel(at: position) == nil else { continue }
 
-                let walkAngle = axis == 0 ? grid.angle : grid.angle + Float.pi / 2
-                let facing = walkAngle + (sign > 0 ? 0 : Float.pi)
-                let bob = abs(sin(time * 9 + h2 * 6)) * 0.00030
+                let bob = abs(sin(time * 9 + h2 * 6)) * (isBronze ? 0.00005 : 0.00030)
                 let child = h3 < 0.15
-                let scale: Float = 0.0044 * (0.92 + h * 0.16) * (child ? 0.72 : 1.0)
+                let adultScale: Float = isBronze ? 1.75 / RiverGraph.metresPerUnit : 0.0044
+                let scale = adultScale * (0.92 + h * 0.16) * (child ? 0.72 : 1.0)
                 let coat = clothing[(si * 3 + k) % clothing.count]
 
                 let base = SIMD3<Float>(x, ground + bob, z)
@@ -1858,10 +1979,13 @@ final class Renderer: NSObject, MTKViewDelegate {
         personLegBatch.update(legs, device: context.device)
         personArmBatch.update(arms, device: context.device)
 
-        if Era.at(reviewYear) == .neolithic {
-            let placements = neolithicHerds.flatMap { $0.placements(at: time, in: scene) }
+        let era = Era.at(reviewYear)
+        if era == .neolithic || era == .bronze {
+            let placements = era == .neolithic
+                ? neolithicHerds.flatMap { $0.placements(at: time, in: scene) }
+                : bronzeHerds.flatMap { $0.placements(at: time, in: scene) }
             let byPose = Dictionary(grouping: placements, by: { $0.pose.index })
-            for (pose, batch) in neolithicLivestockBatches {
+            for (pose, batch) in livestockBatches {
                 batch.update(byPose[pose.index, default: []].map(\.instance), device: context.device)
             }
             animalBatch.update([], device: context.device)
@@ -1990,7 +2114,25 @@ final class Renderer: NSObject, MTKViewDelegate {
         return (p, dir)
     }
 
-    private var lastRoadSettlementCount = -1
+    private struct RoadInput: Equatable {
+        let id: Int32
+        let x: Float
+        let z: Float
+        let founded: Float
+        let population: Float
+        let isAlive: Bool
+
+        init(_ settlement: Settlement) {
+            id = settlement.id
+            x = settlement.x
+            z = settlement.z
+            founded = settlement.founded
+            population = settlement.population
+            isAlive = settlement.isAlive
+        }
+    }
+
+    private var lastRoadInputs: [RoadInput] = []
     private var lastRoadEra: Era?
 
     /// Road surfaces get darker and wider as the civilisation industrialises.
@@ -2113,7 +2255,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         InstanceBatch(mesh: scene.smokeMesh, device: context.device, capacity: 256)
     }()
 
-    private lazy var neolithicHarvestBatches: [(NeolithicHarvest.Part, InstanceBatch)] =
+    private lazy var cerealBatches: [(NeolithicHarvest.Part, InstanceBatch)] =
         NeolithicHarvest.Part.allCases.compactMap { part in
             guard let asset = try? CivMesh.load(named: part.path + ".civmesh"),
                   let mesh = try? Mesh(device: context.device, vertices: asset.vertices, indices: asset.indices)
@@ -2125,6 +2267,14 @@ final class Renderer: NSObject, MTKViewDelegate {
         NeolithicPeople.Part.allCases.compactMap { part in
             guard part != .quernBed,
                   let asset = try? CivMesh.load(named: part.path + ".civmesh"),
+                  let mesh = try? Mesh(device: context.device, vertices: asset.vertices, indices: asset.indices)
+            else { return nil }
+            return (part, InstanceBatch(mesh: mesh, device: context.device, capacity: 64))
+        }
+
+    private lazy var bronzePeopleBatches: [(BronzePeople.Part, InstanceBatch)] =
+        BronzePeople.Part.allCases.compactMap { part in
+            guard let asset = try? CivMesh.load(named: part.path + ".civmesh"),
                   let mesh = try? Mesh(device: context.device, vertices: asset.vertices, indices: asset.indices)
             else { return nil }
             return (part, InstanceBatch(mesh: mesh, device: context.device, capacity: 64))
@@ -2154,7 +2304,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 512)
     }()
 
-    private lazy var neolithicLivestockBatches: [(NeolithicLivestock.Pose, InstanceBatch)] =
+    private lazy var livestockBatches: [(NeolithicLivestock.Pose, InstanceBatch)] =
         NeolithicLivestock.poses.compactMap { pose in
             guard let asset = try? CivMesh.load(named: pose.path + ".civmesh"),
                   let mesh = try? Mesh(device: context.device, vertices: asset.vertices, indices: asset.indices)
@@ -2163,8 +2313,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
 
     func submittedLivestock(_ pose: NeolithicLivestock.Pose) -> [InstanceData] {
-        guard buildingAtlas != nil, Era.at(reviewYear) == .neolithic,
-              let batch = neolithicLivestockBatches.first(where: { $0.0 == pose })?.1 else { return [] }
+        let era = Era.at(reviewYear)
+        guard buildingAtlas != nil, era == .neolithic || era == .bronze,
+              let batch = livestockBatches.first(where: { $0.0 == pose })?.1 else { return [] }
         return readInstances(batch)
     }
 
@@ -2173,7 +2324,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             return Array(repeating: 0, count: NeolithicLivestock.poses.count)
         }
         var counts = Array(repeating: 0, count: NeolithicLivestock.poses.count)
-        for (pose, batch) in neolithicLivestockBatches { counts[pose.index] = batch.count }
+        for (pose, batch) in livestockBatches { counts[pose.index] = batch.count }
         return counts
     }
 
@@ -2664,6 +2815,11 @@ final class Renderer: NSObject, MTKViewDelegate {
             if let banks = scene.riverBankMesh { draw(banks, with:encoder,instances:1) }
         }
 
+        for banks in [scene.bronzeEnclosureMesh, scene.bronzeCommunal?.banks].compactMap({ $0 }) {
+            guard let buffer = enclosureIdentityBuffer else { break }
+            encoder.setVertexBuffer(buffer, offset: 0, index: 2)
+            draw(banks, with: encoder, instances: 1)
+        }
         for batch in [boxBatch, treeBatch, broadleafBatch, coneBatch] where batch.count > 0 {
             encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
             draw(batch.mesh, with: encoder, instances: batch.count)
@@ -2676,6 +2832,13 @@ final class Renderer: NSObject, MTKViewDelegate {
 
         if Era.at(reviewYear) == .neolithic {
             for (_, batch) in neolithicPeopleBatches where batch.count > 0 {
+                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                draw(batch.mesh, with: encoder, instances: batch.count)
+            }
+        }
+
+        if Era.at(reviewYear) == .bronze {
+            for (_, batch) in bronzePeopleBatches where batch.count > 0 {
                 encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                 draw(batch.mesh, with: encoder, instances: batch.count)
             }
@@ -2717,7 +2880,11 @@ final class Renderer: NSObject, MTKViewDelegate {
         scenePass.depthAttachment.storeAction = .dontCare
         scenePass.depthAttachment.clearDepth = 1.0
 
-        if Era.at(reviewYear) == .neolithic { updateNeolithicPeople(time: time) }
+        switch Era.at(reviewYear) {
+        case .neolithic: updateNeolithicPeople(time: time)
+        case .bronze: updateBronzePeople(time: time)
+        default: break
+        }
         let light = solarLight()
         currentLightVP = lightMatrix(sunDir: light.direction)
         currentCloseLightVP = lightMatrix(sunDir: light.direction,
@@ -2975,7 +3142,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         encoder.setFrontFacing(.counterClockwise)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<FrameUniforms>.stride, index: 1)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<FrameUniforms>.stride, index: 1)
-        submittedHearthLights = NeolithicHearth.lights(hearthSources, eye: cam.eye, time: time,
+        submittedHearthLights = HearthEffects.lights(hearthSources, eye: cam.eye, time: time,
             dusk: smoothstep(0.07, 0.80, light.night), rain: weatherIntensity)
         var lights = [SIMD4<Float>(Float(submittedHearthLights.count), 0, 0, 0)] + submittedHearthLights
         lights += Array(repeating: .zero, count: 5 - lights.count)
@@ -3008,6 +3175,16 @@ final class Renderer: NSObject, MTKViewDelegate {
         if let yards = scene.yardMesh, let buffer = yardIdentityBuffer {
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(yards, with: encoder, instances: 1)
+        }
+        for access in [scene.bronzeAccessMesh, scene.bronzeCommunal?.ground].compactMap({ $0 }) {
+            guard let buffer = yardIdentityBuffer else { break }
+            encoder.setVertexBuffer(buffer, offset: 0, index: 2)
+            draw(access, with: encoder, instances: 1)
+        }
+        for enclosure in [scene.bronzeEnclosureMesh, scene.bronzeCommunal?.banks].compactMap({ $0 }) {
+            guard let buffer = enclosureIdentityBuffer else { break }
+            encoder.setVertexBuffer(buffer, offset: 0, index: 2)
+            draw(enclosure, with: encoder, instances: 1)
         }
         if let fields = scene.fieldMesh, let buffer = fieldIdentityBuffer {
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
@@ -3078,16 +3255,27 @@ final class Renderer: NSObject, MTKViewDelegate {
                 encoder.setVertexBuffer(entry.batch.buffer, offset: 0, index: 2)
                 draw(entry.batch.mesh, with: encoder, instances: entry.batch.count)
             }
-            if Era.at(reviewYear) == .neolithic {
-                for (_, batch) in neolithicHarvestBatches where batch.count > 0 {
+            let era = Era.at(reviewYear)
+            if era == .neolithic || era == .bronze {
+                for (_, batch) in cerealBatches where batch.count > 0 {
                     encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                     draw(batch.mesh, with: encoder, instances: batch.count)
                 }
+            }
+            if era == .neolithic {
                 for (_, batch) in neolithicPeopleBatches where batch.count > 0 {
                     encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                     draw(batch.mesh, with: encoder, instances: batch.count)
                 }
-                for (_, batch) in neolithicLivestockBatches where batch.count > 0 {
+            }
+            if era == .neolithic || era == .bronze {
+                for (_, batch) in livestockBatches where batch.count > 0 {
+                    encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                    draw(batch.mesh, with: encoder, instances: batch.count)
+                }
+            }
+            if era == .bronze {
+                for (_, batch) in bronzePeopleBatches where batch.count > 0 {
                     encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                     draw(batch.mesh, with: encoder, instances: batch.count)
                 }

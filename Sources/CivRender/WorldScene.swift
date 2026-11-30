@@ -61,6 +61,10 @@ final class WorldScene {
     private(set) var roadMesh: Mesh?
     private(set) var streetMesh: Mesh?
     private(set) var yardMesh: Mesh?
+    private(set) var bronzeEnclosureMesh: Mesh?
+    private(set) var bronzeAccessMesh: Mesh?
+    private(set) var bronzePens: [BronzeEnclosures.Pen] = []
+    private(set) var bronzeCommunal: (plan: BronzeCommunal.Plan, banks: Mesh, ground: Mesh)?
     private(set) var neolithicYards = NeolithicYards.Layout()
     private(set) var fieldMesh: Mesh?
     private(set) var cerealMesh: Mesh?
@@ -613,6 +617,27 @@ final class WorldScene {
                       width: Float,
                       surface: RoadSurface,
                       bridge: BridgeStyle) throws {
+        let roads = roadGeometry(segments, color: color, bridgeColor: bridgeColor,
+                                 marking: marking, width: width, surface: surface, bridge: bridge)
+        roadMesh = roads.indices.isEmpty ? nil : try Mesh(device: device, vertices: roads.vertices, indices: roads.indices)
+        roadFieldMask = nil
+        roadBridges = roads.crossings
+        unbridgedRoadPoints = roads.unbridged
+        bridgeDrivePaths = roads.drivePaths
+    }
+
+    func bronzeRoadFootprint(for simulation: Simulation) -> FieldSurface.Mask {
+        let style = Renderer.roadStyle(for: .bronze)
+        let segments = RoadBuilder.segments(for: simulation, terrain: terrain)
+        let roads = roadGeometry(segments, color: style.color, bridgeColor: style.bridge, marking: style.marking,
+                                 width: style.width, surface: .forRoad(.bronze), bridge: .forEra(.bronze))
+        return FieldSurface.Mask(vertices: roads.vertices, indices: roads.indices)
+    }
+
+    private func roadGeometry(_ segments: [RoadBuilder.Segment], color: SIMD3<Float>, bridgeColor: SIMD3<Float>,
+                              marking: SIMD3<Float>?, width: Float, surface: RoadSurface, bridge: BridgeStyle)
+        -> (vertices: [Vertex], indices: [UInt32], crossings: [RoadBridge.Crossing],
+            unbridged: [SIMD2<Float>], drivePaths: [Int: RoadBridge.DrivePath]) {
         var vertices: [Vertex] = []
         var indices: [UInt32] = []
         var crossings: [RoadBridge.Crossing] = []
@@ -695,19 +720,7 @@ final class WorldScene {
             }
         }
 
-        guard vertices.count >= 3, indices.count >= 3 else {
-            roadMesh = nil
-            roadFieldMask = nil
-            roadBridges = []
-            unbridgedRoadPoints = []
-            bridgeDrivePaths = [:]
-            return
-        }
-        roadMesh = try Mesh(device: device, vertices: vertices, indices: indices)
-        roadFieldMask = nil
-        roadBridges = crossings
-        unbridgedRoadPoints = unbridged
-        bridgeDrivePaths = drivePaths
+        return indices.isEmpty ? ([], [], [], [], [:]) : (vertices, indices, crossings, unbridged, drivePaths)
     }
 
     /// A cambered five-vertex ribbon: shoulders, wheel tracks and a raised
@@ -772,7 +785,8 @@ final class WorldScene {
 
     func rebuildStreets(_ lines: [CityBuilder.StreetLine],
                         color: SIMD3<Float>,
-                        surface: RoadSurface) throws {
+                        surface: RoadSurface,
+                        clearance: FieldSurface.Mask = FieldSurface.Mask()) throws {
         var vertices: [Vertex] = []
         var indices: [UInt32] = []
         for (lineIndex, line) in lines.enumerated() {
@@ -799,6 +813,7 @@ final class WorldScene {
             }
         }
 
+        FieldSurface.exclude(clearance, from: &vertices, indices: &indices)
         activityStreets = FieldSurface.Mask()
         guard vertices.count >= 3, indices.count >= 3 else {
             streetMesh = nil
@@ -812,15 +827,131 @@ final class WorldScene {
     func rebuildNeolithicYards(_ entrances: [NeolithicYards.Entrance], boxes: [InstanceData]) throws {
         yardMesh = nil
         neolithicYards = NeolithicYards.build(entrances, boxes: boxes, scene: self)
-        guard !neolithicYards.surfaces.isEmpty else { return }
-        let mesh = FieldSurface.drape(neolithicYards.surfaces, scene: self,
+        try submitCourtyardGround(neolithicYards.surfaces)
+    }
+
+    func rebuildBronzeCourts(_ patches: [FieldSurface.GroundPatch]) throws {
+        try submitCourtyardGround(patches)
+    }
+
+    private func submitCourtyardGround(_ patches: [FieldSurface.GroundPatch]) throws {
+        guard !patches.isEmpty else { return }
+        let mesh = FieldSurface.drape(patches, scene: self,
                                      roads: activityRoads, streets: activityStreets)
         guard !mesh.indices.isEmpty else { return }
         yardMesh = try Mesh(device: device, vertices: mesh.vertices, indices: mesh.indices)
         activityStreets = FieldSurface.Mask(mesh: yardMesh)
     }
 
+    func rebuildBronzeEnclosures(_ geometry: CityBuilder.Geometry, seed: UInt64,
+                                  site: BronzeLayout.Site?) throws {
+        bronzeEnclosureMesh = nil
+        bronzeAccessMesh = nil
+        bronzePens = []
+        guard var site, !geometry.bronzeLayout.courts.isEmpty else { return }
+        for path in geometry.buildings.keys.sorted() {
+            let bounds = RiverPlacement.authoredBounds(path)
+            for instance in geometry.buildings[path, default: []] {
+                site.solid.insertFootprint(RiverPlacement.transformed(bounds, by: instance.model))
+            }
+        }
+        for box in geometry.boxes {
+            site.solid.insertFootprint(RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: box.model))
+        }
+        let gable = RiverPlacement.bounds(Geometry.gable())
+        for ruin in geometry.gables {
+            site.solid.insertFootprint(RiverPlacement.transformed(gable, by: ruin.model))
+        }
+        let ground = BronzeEnclosures.Site(ground: site, crops: FieldSurface.Mask(mesh: fieldMesh),
+                                           paths: activityStreets)
+        let roads = activityRoads
+        let streets = activityStreets
+        var accessVertices: [Vertex] = []
+        var accessIndices: [UInt32] = []
+        let pens = BronzeEnclosures.plan(courts: geometry.bronzeLayout.courts, seed: seed, site: ground) { pen in
+            let access = FieldSurface.drape(BronzeEnclosures.accessPatches(pen), scene: self,
+                                            roads: roads, streets: streets)
+            guard !access.indices.isEmpty else { return false }
+            let mask = FieldSurface.Mask(vertices: access.vertices, indices: access.indices)
+            // A clipped approach must still reach the inside of its gate.
+            guard pen.access.allSatisfy({ walk in
+                walk.samples(step: 0.20 / RiverGraph.metresPerUnit).allSatisfy {
+                    streets.covers($0) || mask.covers($0)
+                }
+            }) else { return false }
+            let base = UInt32(accessVertices.count)
+            accessVertices.append(contentsOf: access.vertices)
+            accessIndices.append(contentsOf: access.indices.map { base + $0 })
+            return true
+        }
+        guard !pens.isEmpty else { return }
+        let vertices = BronzeEnclosures.mesh(pens, seed: seed, ground: renderedTerrainHeight(at:))
+        let banks = try Mesh(device: device, vertices: vertices)
+        let access = try Mesh(device: device, vertices: accessVertices, indices: accessIndices)
+        bronzeEnclosureMesh = banks
+        bronzeAccessMesh = access
+        bronzePens = pens
+    }
+
     var activityRoads: FieldSurface.Mask { roadFieldMask ?? FieldSurface.Mask(mesh: roadMesh) }
+
+    func rebuildBronzeCommunal(_ geometry: CityBuilder.Geometry, year: Float, seed: UInt64,
+                               site: BronzeLayout.Site?, people: [BronzePeople.Routine],
+                               harvest: [BronzeHarvest.Station], herds: [BronzeHerds.Group]) throws {
+        bronzeCommunal = nil
+        guard year >= 1700 && year < 2000, var site else { return }
+        let fields = FieldSurface.Mask(mesh: fieldMesh)
+        let cereals = FieldSurface.Mask(mesh: cerealMesh)
+        for path in geometry.buildings.keys.sorted() {
+            let bounds = RiverPlacement.authoredBounds(path)
+            for instance in geometry.buildings[path, default: []] {
+                site.solid.insertFootprint(RiverPlacement.transformed(bounds, by: instance.model))
+            }
+        }
+        for box in geometry.boxes {
+            site.solid.insertFootprint(RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: box.model))
+        }
+        let gable = RiverPlacement.bounds(Geometry.gable())
+        for ruin in geometry.gables {
+            site.solid.insertFootprint(RiverPlacement.transformed(gable, by: ruin.model))
+        }
+        for pen in bronzePens {
+            for polygon in BronzeEnclosures.footprints(pen) { site.solid.insertFootprint(polygon) }
+            for walk in pen.access { site.solid.insertFootprint(walk.outline) }
+        }
+        for routine in people { site.solid.insertFootprint(routine.clearance) }
+        let bundles = RiverPlacement.authoredBounds(NeolithicHarvest.Part.sheaves.path)
+        for station in harvest {
+            site.solid.insertFootprint(RiverPlacement.transformed(bundles, by: station.bundles.model))
+        }
+        for group in herds {
+            site.solid.insertFootprint(group.outline)
+            for route in group.routes.compactMap({ $0 }) { site.solid.insertFootprint(route.outline) }
+        }
+        let paths = activityStreets
+        let roads = activityRoads
+        var submittedGround: (vertices: [Vertex], indices: [UInt32]) = ([], [])
+        let plan = BronzeCommunal.plan(year: year, seed: seed, courts: geometry.bronzeLayout.courts,
+                                       site: site, paths: paths) { candidate in
+            let used = [candidate.reserve] + candidate.access.map(\.outline)
+            guard !used.contains(where: { fields.intersectsFootprint($0) || cereals.intersectsFootprint($0) })
+            else { return false }
+            let ground = FieldSurface.drape(candidate.groundPatches, scene: self, roads: roads, streets: paths)
+            let mask = FieldSurface.Mask(vertices: ground.vertices, indices: ground.indices)
+            let courtSamples = candidate.court.map { candidate.centre + ($0 - candidate.centre) * 0.91 }
+            guard mask.covers(candidate.centre), courtSamples.allSatisfy(mask.covers),
+                  candidate.access.allSatisfy({ walk in
+                      walk.samples().allSatisfy { mask.covers($0) || paths.covers($0) }
+                  }) else { return false }
+            submittedGround = ground
+            return true
+        }
+        guard let plan else { return }
+        let banks = BronzeEnclosures.mesh(boundaries: [(plan.origin.town, [plan.boundary])],
+            seed: seed, scale: BronzeCommunal.bankScale, ground: renderedTerrainHeight(at:))
+        bronzeCommunal = (plan, try Mesh(device: device, vertices: banks),
+                          try Mesh(device: device, vertices: submittedGround.vertices, indices: submittedGround.indices))
+    }
 
     func rebuildFields(_ plots: [InstanceData], recordFootprint: Bool = false) throws {
         // A previous field mesh might cross a road rebuilt this frame.

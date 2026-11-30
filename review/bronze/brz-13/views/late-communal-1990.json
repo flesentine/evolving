@@ -1,0 +1,24 @@
+{
+  "animationTime": 24,
+  "eye": [
+    0.0802472874628677,
+    0.101159198,
+    -0.11600478778357134
+  ],
+  "fov": 49,
+  "height": 900,
+  "hour": 14.5,
+  "precipitation": 0,
+  "provenance": "BRZ-13 late-communal-1990",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 8,
+  "snow": false,
+  "target": [
+    0.062321561852720385,
+    0.023159198,
+    -0.13966209873282567
+  ],
+  "width": 1440,
+  "year": 1990
+}

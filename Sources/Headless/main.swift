@@ -48,6 +48,17 @@ func usage() -> Never {
       civheadless neolithicherds <directory>
       civheadless neolithicbarrow <directory>
       civheadless neolithictransition <directory>
+      civheadless bronzeroofcheck [review-directory]
+      civheadless bronzefamilycheck <review-directory>
+      civheadless bronzecourtcheck <review-directory>
+      civheadless bronzeenclosurecheck <review-directory>
+      civheadless bronzecraftcheck <review-directory>
+      civheadless bronzeworkcheck <review-directory>
+      civheadless bronzeharvestcheck <review-directory>
+      civheadless bronzeherdplacementcheck <review-directory>
+      civheadless bronzeherdmotioncheck <review-directory>
+      civheadless bronzecommunalcheck <review-directory>
+      civheadless bronzetransitioncheck <review-directory>
       civheadless neolithicyards <directory>
       civheadless neolithicprops <directory>
       civheadless neolithicpeople <directory>
@@ -201,6 +212,73 @@ case "neolithicprops":
         else { fail("Neolithic household props leaked into Bronze Age batches") }
         print("PASS year-810 transition clears Neolithic household prop batches")
     } catch { fail("Neolithic prop check failed — \(error)") }
+
+case "bronzeroofcheck":
+    guard arguments.count <= 3 else { usage() }
+    let directory = arguments.dropFirst(2).first.map { URL(fileURLWithPath: $0, isDirectory: true) }
+    do {
+        try BronzeRoofCheck.run(directory: directory)
+    } catch { fail("Bronze roof check failed — \(error)") }
+
+case "bronzefamilycheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try BronzeRoofCheck.runFamily(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("Bronze family check failed — \(error)") }
+
+case "bronzecourtcheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try BronzeCourtCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("Bronze court check failed — \(error)") }
+
+case "bronzeenclosurecheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try BronzeEnclosureCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("Bronze enclosure check failed — \(error)") }
+
+case "bronzecraftcheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try BronzeCraftCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("Bronze craft check failed — \(error)") }
+
+case "bronzeworkcheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try BronzeWorkCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("Bronze work check failed — \(error)") }
+
+case "bronzeharvestcheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try BronzeHarvestCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("Bronze harvest check failed — \(error)") }
+
+case "bronzeherdplacementcheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try BronzeHerdPlacementCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("Bronze herd placement check failed — \(error)") }
+
+case "bronzeherdmotioncheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try BronzeHerdMotionCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("Bronze herd motion check failed — \(error)") }
+
+case "bronzecommunalcheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try BronzeCommunalCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("Bronze communal check failed — \(error)") }
+
+case "bronzetransitioncheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try BronzeTransitionCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("Bronze transition check failed — \(error)") }
 
 case "neolithictransition":
     guard arguments.count == 3 else { usage() }
@@ -557,6 +635,13 @@ case "determinism":
                                       $0.points.first?.y ?? 0,
                                       Float($0.points.count), $0.width))
         })
+        for patch in geometry.bronzeLayout.patches {
+            h = (h ^ UInt64(patch.outline.count)) &* 0x0000_0100_0000_01B3
+            for point in patch.outline {
+                h = (h ^ UInt64(point.x.bitPattern)) &* 0x0000_0100_0000_01B3
+                h = (h ^ UInt64(point.y.bitPattern)) &* 0x0000_0100_0000_01B3
+            }
+        }
         for key in geometry.buildings.keys.sorted() {
             for byte in key.utf8 { h = (h ^ UInt64(byte)) &* 0x0000_0100_0000_01B3 }
             mix(&h, geometry.buildings[key] ?? [])

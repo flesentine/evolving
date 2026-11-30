@@ -1,0 +1,24 @@
+{
+  "animationTime" : 24,
+  "eye" : [
+    0.06856744,
+    0.032437973,
+    -0.13679822
+  ],
+  "fov" : 52,
+  "height" : 900,
+  "hour" : 14.5,
+  "precipitation" : 0,
+  "provenance" : "BRZ-11 late Bronze communal enclosure entrance",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.06132171,
+    0.02319318,
+    -0.15227398
+  ],
+  "width" : 1440,
+  "year" : 1990
+}

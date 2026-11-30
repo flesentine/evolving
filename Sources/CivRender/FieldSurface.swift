@@ -32,12 +32,22 @@ enum FieldSurface {
 
         init() {}
 
+        var isEmpty: Bool { polygons.isEmpty }
+
         init(mesh: Mesh?) {
             guard let mesh, let indexBuffer = mesh.indexBuffer else { return }
             let vertices = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
             let indices = indexBuffer.contents().assumingMemoryBound(to: UInt32.self)
-            for i in stride(from: 0, to: mesh.indexCount, by: 3) {
-                let a = vertices[Int(indices[i])], b = vertices[Int(indices[i + 1])], c = vertices[Int(indices[i + 2])]
+            insertTriangles(count: mesh.indexCount) { vertices[Int(indices[$0])] }
+        }
+
+        init(vertices: [Vertex], indices: [UInt32]) {
+            insertTriangles(count: indices.count) { vertices[Int(indices[$0])] }
+        }
+
+        private mutating func insertTriangles(count: Int, vertexAt: (Int) -> Vertex) {
+            for i in stride(from: 0, to: count, by: 3) {
+                let a = vertexAt(i), b = vertexAt(i + 1), c = vertexAt(i + 2)
                 let ab = FieldSurface.xz(b) - FieldSurface.xz(a), ac = FieldSurface.xz(c) - FieldSurface.xz(a)
                 // Upward projected faces carry the visible road footprint.
                 if Double(ab.x) * Double(ac.y) - Double(ab.y) * Double(ac.x) < -2 * RiverPolygon.areaEpsilon {
@@ -136,6 +146,35 @@ enum FieldSurface {
             }
         }
         return pieces
+    }
+
+    /// Clip uploaded ribbons around reserved pads without resampling or
+    /// offsetting the triangles outside the pads.
+    static func exclude(_ clearance: Mask, from vertices: inout [Vertex], indices: inout [UInt32]) {
+        guard !clearance.isEmpty else { return }
+        var remaining: [UInt32] = []
+        remaining.reserveCapacity(indices.count)
+        for i in stride(from: 0, to: indices.count, by: 3) {
+            let face = indices[i..<(i + 3)]
+            let triangle = face.map { vertices[Int($0)] }
+            let obstacles = clearance.nearby(triangle).filter {
+                abs(RiverPolygon.area(RiverGeometryChecks.intersection(triangle, $0))) > RiverPolygon.areaEpsilon
+            }
+            guard !obstacles.isEmpty else {
+                remaining.append(contentsOf: face)
+                continue
+            }
+            let winding = RiverPolygon.area(triangle)
+            for var piece in cut(triangle, around: obstacles) {
+                if RiverPolygon.area(piece) * winding < 0 { piece.reverse() }
+                let base = UInt32(vertices.count)
+                vertices.append(contentsOf: piece)
+                for corner in 1..<(piece.count - 1) {
+                    remaining.append(contentsOf: [base, base + UInt32(corner), base + UInt32(corner + 1)])
+                }
+            }
+        }
+        indices = remaining
     }
 
     private static func dryGround(_ polygon: [Vertex]) -> [Vertex] {

@@ -1,0 +1,24 @@
+{
+  "animationTime": 25,
+  "eye": [
+    0.1645173,
+    0.068488374,
+    0.08542885
+  ],
+  "fov": 49,
+  "height": 900,
+  "hour": 14.2,
+  "precipitation": 0,
+  "provenance": "BRZ-13 transition-2010",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 8,
+  "snow": false,
+  "target": [
+    0.17631039,
+    0.02448837,
+    0.053523947
+  ],
+  "width": 1440,
+  "year": 2010
+}

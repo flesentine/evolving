@@ -6,6 +6,8 @@ import simd
 enum RiverPlacement {
     private static var buildingBounds: [String: [SIMD2<Float>]] = [:]
 
+    static let unitBoxBounds = bounds(Geometry.cube())
+
     static func bounds(_ vertices: [Vertex]) -> [SIMD2<Float>] {
         guard let first = vertices.first else { return [] }
         var lo = SIMD2(first.position.x, first.position.z), hi = lo
@@ -101,6 +103,7 @@ enum RiverPlacement {
         // street geometry and retain their crossing treatment.
         let box = bounds(Geometry.cube()), cone = bounds(Geometry.cone()), gable = bounds(Geometry.gable()), arch = bounds(Geometry.arch())
         geometry.boxes = geometry.boxes.filter { dry($0,bounds:box,field:field) }
+        geometry.aqueductBoxes = geometry.aqueductBoxes.filter { dry($0,bounds:box,field:field) }
         geometry.cones = geometry.cones.filter { dry($0,bounds:cone,field:field) }
         geometry.gables = geometry.gables.filter { dry($0,bounds:gable,field:field) }
         geometry.arches = geometry.arches.filter { dry($0,bounds:arch,field:field) }
