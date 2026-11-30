@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.1573217,
+    0.08136511,
+    0.07777117
+  ],
+  "fov" : 50,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "CLA-01 Beladale overhead",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.156675,
+    0.025365103,
+    0.078533895
+  ],
+  "width" : 1440,
+  "year" : 2010
+}

@@ -32,7 +32,7 @@ func usage() -> Never {
       civheadless map <out.png> [seed]
       civheadless sim <out.png> [year] [hour] [seed] [cameraTime]
       civheadless rivermaterialcheck <directory>
-      civheadless riverreview <view.json> <directory> [all]
+      civheadless riverreview <view.json> <directory> [all] [--classical-reference]
       civheadless cameracheck <directory>
       civheadless cameraautocheck <directory> <seed> <year> [--render]
       civheadless bridgecheck <directory> <seed> <year>
@@ -41,6 +41,7 @@ func usage() -> Never {
       civheadless farmfixtures
       civheadless townhistorycheck <seed> <town-id>
       civheadless worldupgradecheck
+      civheadless classicalreference <Beladale-view.json> <directory>
       civheadless neolithicreference <directory>
       civheadless neolithichouses <directory>
       civheadless neolithicstone <directory>
@@ -321,6 +322,14 @@ case "neolithichouses":
     do {
         try NeolithicHouseCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
     } catch { fail("NEO-03 house check failed — \(error)") }
+
+case "classicalreference":
+    guard arguments.count == 4 else { usage() }
+    do {
+        let continuity = try RiverReviewView.read(URL(fileURLWithPath: arguments[2]))
+        try ClassicalReferenceCheck.run(continuity: continuity,
+            directory: URL(fileURLWithPath: arguments[3], isDirectory: true))
+    } catch { fail("CLA-01 reference failed — \(error.localizedDescription)") }
 
 case "neolithicreference":
     guard arguments.count == 3 else { usage() }
@@ -855,7 +864,9 @@ case "riverreview":
     do {
         let record = try RiverReviewView.read(URL(fileURLWithPath: arguments[2]))
         try RiverReview.replay(record, directory: URL(fileURLWithPath: arguments[3]),
-                               allPasses: arguments.count >= 5 && arguments[4] == "all", includeIDs: !arguments.contains("--no-ids"))
+                               allPasses: arguments.count >= 5 && arguments[4] == "all",
+                               includeIDs: !arguments.contains("--no-ids"),
+                               classicalReference: arguments.contains("--classical-reference"))
     } catch { fail("riverreview failed — \(error)") }
 
 case "cameracheck":

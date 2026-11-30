@@ -154,6 +154,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     var referenceAnimationTime: Float?
     var showsNeolithicReference = false
     private(set) var neolithicReferenceStage: NeolithicReference.Stage?
+    var showsClassicalReference = false
+    private(set) var classicalReferenceStage: ClassicalReference.Stage?
     var snowOverride: Bool?
 
     /// `auto` cycles the shots; the others pin one framing.
@@ -780,6 +782,13 @@ final class Renderer: NSObject, MTKViewDelegate {
             try scene.rebuildFields(geometry.fields, recordFootprint: simulation.era == .neolithic)
         } catch {
             NSLog("Evolving: field mesh failed — \(error)")
+        }
+        classicalReferenceStage = nil
+        if showsClassicalReference, simulation.seed == ClassicalReference.seed,
+           simulation.year == ClassicalReference.year, let site = classicalSite,
+           let town = livingSettlements.first(where: { $0.name == ClassicalReference.town }) {
+            classicalReferenceStage = ClassicalReference.stage(&geometry, scene: scene, settlement: town, site: site)
+            if let stage = classicalReferenceStage { classicalHomeClearance.insertFootprint(stage.footprint) }
         }
         do {
             try scene.rebuildBronzeEnclosures(geometry, seed: simulation.seed, site: bronzeSite)

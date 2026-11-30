@@ -42,7 +42,7 @@ final class EvolvingSaver: ScreenSaverView {
     private var previousLiveDate: Date?
     private var lastLiveFrame: Date?
     private var lastSeenCheckpoint: Date?
-    private var isNeolithicReferenceView = false
+    private var isSavedReviewView = false
     private var workspaceObservers: [NSObjectProtocol] = []
     private var fixtureDate: Date?
 
@@ -139,12 +139,12 @@ final class EvolvingSaver: ScreenSaverView {
         let environment = ProcessInfo.processInfo.environment
         let referenceView: RiverReviewView?
         if environment["EVOLVING_DEV"] == "1", Bundle.main.bundleIdentifier == "com.mccullough.evolving.timeline",
-           let path = environment["EVOLVING_NEO01_VIEW"] {
+           let path = environment["EVOLVING_REVIEW_VIEW"] ?? environment["EVOLVING_NEO01_VIEW"] {
             referenceView = try? RiverReviewView.read(URL(fileURLWithPath: path))
         } else {
             referenceView = nil
         }
-        isNeolithicReferenceView = referenceView != nil
+        isSavedReviewView = referenceView != nil
         let worldConfig: WorldConfig
         do {
             if let referenceView {
@@ -217,6 +217,7 @@ final class EvolvingSaver: ScreenSaverView {
 
             if let referenceView {
                 renderer.showsNeolithicReference = environment["EVOLVING_NEO01"] == "1"
+                renderer.showsClassicalReference = environment["EVOLVING_CLA01"] == "1"
                 NeolithicReference.apply(referenceView, to: renderer)
                 if environment["EVOLVING_PLAY_REVIEW"] == "1" {
                     renderer.referenceAnimationTime = nil
@@ -239,7 +240,9 @@ final class EvolvingSaver: ScreenSaverView {
             NSLog("Evolving: replayed \(Int(sim.year)) years in \(Int((CACurrentMediaTime() - replayStart) * 1000)) ms")
 
             renderer.updateScene(sim)
-            if referenceView != nil {
+            if renderer.showsClassicalReference {
+                NSLog("Evolving: CLA-01 native reference geometry: \(renderer.classicalReferenceStage == nil ? "unavailable" : "prototype staged")")
+            } else if referenceView != nil {
                 NSLog("Evolving: NEO-01 native reference geometry: \(renderer.neolithicReferenceStage == nil ? "baseline" : "prototype staged")")
             }
 
@@ -903,7 +906,7 @@ final class EvolvingSaver: ScreenSaverView {
     }
 
     private func persistLastSeen() {
-        guard !isNeolithicReferenceView,
+        guard !isSavedReviewView,
               let store = defaults, let config, let frame = lastLiveFrame,
               frame > (lastSeenCheckpoint ?? .distantPast) else { return }
         WorldStore.recordLiveFrame(frame, for: config, in: store)

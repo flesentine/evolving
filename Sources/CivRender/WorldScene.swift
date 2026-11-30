@@ -176,7 +176,7 @@ final class WorldScene {
         boatSailMesh = try Mesh(device: context.device, vertices: Geometry.boatSail())
 
         var loaded: [(path: String, mesh: Mesh)] = []
-        for path in BuildingCatalog.allPaths + NeolithicReference.paths {
+        for path in BuildingCatalog.allPaths + NeolithicReference.paths + ClassicalReference.paths {
             guard let asset = try? CivMesh.load(named: path + ".civmesh"),
                   let mesh = try? Mesh(device: context.device,
                                        vertices: asset.vertices,

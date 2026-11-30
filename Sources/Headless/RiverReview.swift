@@ -20,7 +20,8 @@ enum RiverReview {
         print("bounded lake/island fixture rendered; reproduce with riverlakefixture \(directory.path)")
     }
 
-    static func replay(_ record: RiverReviewView, directory: URL, allPasses: Bool, includeIDs: Bool = true) throws {
+    static func replay(_ record: RiverReviewView, directory: URL, allPasses: Bool, includeIDs: Bool = true,
+                       classicalReference: Bool = false) throws {
         _ = try record.validated()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let terrain = WorldGen.generate(seed: record.seed)
@@ -32,7 +33,11 @@ enum RiverReview {
         renderer.weatherOverride = record.precipitation; renderer.snowOverride = record.snow
         renderer.cameraOverride = Renderer.Camera(eye: SIMD3(record.eye[0], record.eye[1], record.eye[2]),
             target: SIMD3(record.target[0], record.target[1], record.target[2]), fov: record.fov)
+        renderer.showsClassicalReference = classicalReference
         renderer.updateScene(simulation)
+        if classicalReference && renderer.classicalReferenceStage == nil {
+            throw SnapshotError.write("CLA-01 prototype is unavailable for this saved view")
+        }
         for mode in allPasses ? ["normal", "flat", "wire", "height", "depth", "terrain", "banks"] : ["normal"] {
             renderer.riverReviewMode = mode == "normal" ? "" : mode
             let output = directory.appendingPathComponent(mode + ".png")

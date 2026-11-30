@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.18645597,
+    0.0373651,
+    0.069696814
+  ],
+  "fov" : 47,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "CLA-01 Beladale river-front",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.15745105,
+    0.026915103,
+    0.077618614
+  ],
+  "width" : 1440,
+  "year" : 2010
+}
