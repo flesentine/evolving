@@ -1814,7 +1814,10 @@ final class Renderer: NSObject, MTKViewDelegate {
                         let alongAxis = axis == 0 ? dir : perp
                         let crossAxis = axis == 0 ? perp : dir
                         let middle = SIMD2(grid.x, grid.z) + crossAxis * (offset + lateral)
-                        let walk = BronzeLayout.Walk(a: middle - alongAxis * span, b: middle + alongAxis * span)
+                        // The legacy return leg reaches -2 × span. Reserve
+                        // the full lane without changing the pedestrian motion.
+                        let walk = BronzeLayout.Walk(a: middle - alongAxis * (2 * span),
+                                                     b: middle + alongAxis * span)
                         if classicalHomeClearance.intersectsFootprint(walk.outline) { continue }
                     }
                     let speed = 0.010 + h2 * 0.014

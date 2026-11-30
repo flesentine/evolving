@@ -50,6 +50,7 @@ enum BronzeTransitionCheck {
                 else { throw Failure("An inherited settlement moved or is extinct") }
             }
             try clearance(renderer, retained: retained, simulation: classical)
+            try pedestrianClearance(renderer, retained: retained, seed: seed, directory: directory)
             renderer.updateScene(boundary, refreshRoads: true)
             let original = bronze(renderer)
             guard direct.allSatisfy({ home in original.filter { exact(home, $0) }.count == 1 }) else {
@@ -88,6 +89,31 @@ enum BronzeTransitionCheck {
             }
         }
         guard saved else { throw Failure("No settlement has two matching 1990/2010 homes in the review matrix") }
+    }
+
+    private static func pedestrianClearance(_ renderer: Renderer, retained: [BronzeInheritance.Home],
+                                            seed: UInt64, directory: URL) throws {
+        var mask = FieldSurface.Mask()
+        for home in retained { mask.insertFootprint(home.footprint) }
+        let output = directory.appendingPathComponent("pedestrian-probe.png")
+        let radius = 0.20 / metres
+        var pedestrians = 0
+        for tick in 0..<80 {
+            let time = Float(tick) * 0.137
+            try Snapshot.write(renderer: renderer, width: 64, height: 40, time: time, to: output)
+            let origins = renderer.submittedPersonOrigins()
+            pedestrians += origins.count
+            for point in origins {
+                let footprint = [point - SIMD2(radius, radius), point + SIMD2(radius, -radius),
+                                 point + SIMD2(radius, radius), point + SIMD2(-radius, radius)]
+                guard !mask.intersectsFootprint(footprint) else {
+                    throw Failure("Seed \(seed), t=\(time) s: a Classical pedestrian crosses a retained home")
+                }
+            }
+        }
+        try FileManager.default.removeItem(at: output)
+        guard pedestrians > 0 else { throw Failure("Seed \(seed): no Classical pedestrians submitted") }
+        print("PASS seed \(seed): \(pedestrians) pedestrian placements over 80 frames clear of all retained homes")
     }
 
     private static func clearance(_ renderer: Renderer, retained: [BronzeInheritance.Home],
@@ -170,15 +196,6 @@ enum BronzeTransitionCheck {
             NeolithicReference.apply(view, to: renderer)
             _ = try Snapshot.write(renderer: renderer, width: view.width, height: view.height,
                 time: view.animationTime, to: directory.appendingPathComponent(name + ".png"))
-            if sim.era == .classical {
-                var mask = FieldSurface.Mask()
-                for home in homes { mask.insertFootprint(home.footprint) }
-                guard renderer.submittedPersonOrigins().allSatisfy({ point in
-                    let r = 0.20 / metres
-                    return !mask.intersectsFootprint([point - SIMD2(r, r), point + SIMD2(r, -r),
-                        point + SIMD2(r, r), point + SIMD2(-r, r)])
-                }) else { throw Failure("A Classical pedestrian walks through an inherited home") }
-            }
         }
     }
 }
