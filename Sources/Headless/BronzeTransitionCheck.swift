@@ -65,6 +65,7 @@ enum BronzeTransitionCheck {
             guard direct.count == forward.count, zip(direct, forward).allSatisfy({ exact($0, $1) })
             else { throw Failure("Direct open and forward scrub differ in seed \(seed)") }
             print("PASS seed \(seed): \(direct.count) exact year-1999 homes across \(owners.count) living settlements, dry clearances and identical forward scrub")
+            try roadHistory(seed: seed, terrain: terrain, context: context)
 
             if !saved {
                 for town in late.settlements where town.isAlive {
@@ -89,6 +90,47 @@ enum BronzeTransitionCheck {
             }
         }
         guard saved else { throw Failure("No settlement has two matching 1990/2010 homes in the review matrix") }
+    }
+
+    /// Bronze houses must not depend on how old the cached road mesh is.
+    /// Find two Bronze years with the same living-settlement count, submit the
+    /// later year through a stale cache and then force a fresh road rebuild.
+    private static func roadHistory(seed: UInt64, terrain: Terrain, context: MetalContext) throws {
+        var scan = Simulation(seed: seed, terrain: terrain)
+        var counts: [Int] = []
+        for year in 810...1990 {
+            scan.advance(to: Float(year))
+            counts.append(scan.settlements.reduce(0) { $1.isAlive ? $0 + 1 : $0 })
+        }
+        var pair: (start: Int, target: Int)?
+        for start in counts.indices {
+            for target in (start + 1)..<counts.count where counts[target] == counts[start] {
+                if pair == nil || target - start > pair!.target - pair!.start {
+                    pair = (810 + start, 810 + target)
+                }
+            }
+        }
+        guard let pair else {
+            throw Failure("Seed \(seed): no two Bronze years share a living-settlement count")
+        }
+
+        var start = Simulation(seed: seed, terrain: terrain)
+        start.advance(to: Float(pair.start))
+        var target = start
+        target.advance(to: Float(pair.target))
+        let renderer = try Renderer(context: context, terrain: terrain,
+            colorPixelFormat: .bgra8Unorm_srgb, depthPixelFormat: .depth32Float)
+        renderer.updateScene(start)
+        renderer.updateScene(target)
+        let cached = bronze(renderer)
+        renderer.updateScene(target, refreshRoads: true)
+        let refreshed = bronze(renderer)
+        guard cached.count == refreshed.count, zip(cached, refreshed).allSatisfy({ exact($0, $1) }) else {
+            throw Failure("Seed \(seed): year-\(pair.target) Bronze layout depends on cached "
+                + "year-\(pair.start) roads despite an unchanged living-settlement count")
+        }
+        print("PASS seed \(seed): year-\(pair.target) Bronze layout matches with stale and fresh "
+            + "year-\(pair.start) road caches")
     }
 
     private static func pedestrianClearance(_ renderer: Renderer, retained: [BronzeInheritance.Home],

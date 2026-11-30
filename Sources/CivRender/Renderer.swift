@@ -647,12 +647,14 @@ final class Renderer: NSObject, MTKViewDelegate {
             autoFocusTransition = nil
         }
 
-        // Roads only change when a settlement appears or the era (and with it
-        // the road surface) changes, so the A* pass is not run every frame.
-        let alive = simulation.settlements.reduce(0) { $1.isAlive ? $0 + 1 : $0 }
-        if refreshRoads || alive != lastRoadSettlementCount || simulation.era != lastRoadEra {
-            lastRoadSettlementCount = alive
+        // Road trims and attachment choices depend on settlement populations,
+        // not just the living count, so refresh whenever any routed input
+        // changes. This keeps Bronze site reservations independent of whichever
+        // year's roads happened to be cached last.
+        let roadInputs = simulation.settlements.map(RoadInput.init)
+        if refreshRoads || simulation.era != lastRoadEra || roadInputs != lastRoadInputs {
             lastRoadEra = simulation.era
+            lastRoadInputs = roadInputs
             let segments = RoadBuilder.segments(for: simulation, terrain: scene.terrain)
             let style = Renderer.roadStyle(for: simulation.era)
             do {
@@ -2112,7 +2114,25 @@ final class Renderer: NSObject, MTKViewDelegate {
         return (p, dir)
     }
 
-    private var lastRoadSettlementCount = -1
+    private struct RoadInput: Equatable {
+        let id: Int32
+        let x: Float
+        let z: Float
+        let founded: Float
+        let population: Float
+        let isAlive: Bool
+
+        init(_ settlement: Settlement) {
+            id = settlement.id
+            x = settlement.x
+            z = settlement.z
+            founded = settlement.founded
+            population = settlement.population
+            isAlive = settlement.isAlive
+        }
+    }
+
+    private var lastRoadInputs: [RoadInput] = []
     private var lastRoadEra: Era?
 
     /// Road surfaces get darker and wider as the civilisation industrialises.
