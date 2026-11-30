@@ -172,14 +172,10 @@ enum BronzeRoofCheck {
         }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let metres = RiverGraph.metresPerUnit
-        for year in [810, 1450, 1990, 2010] {
+        for year in [810, 1450, 1990] {
             simulation.advance(to: Float(year))
             renderer.updateScene(simulation)
             let homes = renderer.submittedBuildings().filter { paths.contains($0.path) }
-            if year == 2010 {
-                guard homes.isEmpty else { throw Failure("BRZ-03 domestic meshes leaked into Classical plots") }
-                break
-            }
             guard !homes.isEmpty, year == 810 || Set(homes.map(\.path)) == paths else {
                 throw Failure("Expected occupied plots and eligible upland placements in year \(year)")
             }
@@ -208,7 +204,13 @@ enum BronzeRoofCheck {
                 try familyViews(directory: directory, renderer: renderer, simulation: simulation, homes: homes)
             }
         }
-        print("PASS no Bronze domestic batches in Classical at year 2010")
+        // BronzeTransitionCheck tests the exact homes retained in Classical.
+        simulation.advance(to: Era.medieval.startYear)
+        renderer.updateScene(simulation)
+        guard !renderer.submittedBuildings().contains(where: { paths.contains($0.path) }) else {
+            throw Failure("Bronze domestic meshes leaked into Medieval plots")
+        }
+        print("PASS no Bronze domestic batches in Medieval")
     }
 
     private static func familyViews(directory: URL, renderer: Renderer, simulation: Simulation,
