@@ -204,14 +204,16 @@ enum BronzeTransitionCheck {
               aqueduct.allSatisfy({ staticFootprints.contains($0) })
         else { throw Failure("A Classical civic landmark or part of an aqueduct was displaced") }
         print("PASS exact Classical civic landmarks and aqueducts")
+        let currentHousing = Set(ClassicalHome.allCases.map(\.path))
         let expected = baseline.buildings.keys.sorted().flatMap { path in
             baseline.buildings[path, default: []].compactMap { item -> Submitted? in
                 let footprint = RiverPlacement.transformed(RiverPlacement.authoredBounds(path), by: item.model)
                 return reserve.intersectsFootprint(footprint) ? nil : (path, item)
             }
         }
-        guard expected.count == buildings.count,
-              expected.allSatisfy({ item in buildings.contains { exact(item, $0) } })
+        let retainedCatalog = buildings.filter { !currentHousing.contains($0.path) }
+        guard expected.count == retainedCatalog.count,
+              expected.allSatisfy({ item in retainedCatalog.contains { exact(item, $0) } })
         else { throw Failure("A Classical building outside the reserved footprints changed") }
     }
 

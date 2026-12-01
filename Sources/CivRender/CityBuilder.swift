@@ -33,6 +33,7 @@ enum CityBuilder {
         var neolithicEntrances: [NeolithicYards.Entrance] = []
         var neolithicHomes: [NeolithicInheritance.Home] = []
         var bronzeHomes: [BronzeInheritance.Home] = []
+        var classicalPlots: [Plot] = []
         var aqueductBoxes: [InstanceData] = []
         var bronzeLayout = BronzeLayout.Layout()
     }
@@ -530,6 +531,13 @@ enum CityBuilder {
                 let fit = min(1.0, min(slot.width * 0.96 / width, slot.depth * 0.96 / depth))
                 return translation(SIMD3(hx, ground + slot.podium - 0.0002, hz))
                     * (orientation * scaleMatrix(SIMD3(baseScale * fit, baseScale * heightScale, baseScale * fit)))
+            }
+
+            if era == .classical && ClassicalHome.uses(slot.district) {
+                geometry.classicalPlots.append(slot)
+                // Preserve the existing draw order for the remaining civic plots.
+                if setback > 0 { _ = rng.nextFloat() }
+                continue
             }
 
             if era == .neolithic {

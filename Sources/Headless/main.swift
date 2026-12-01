@@ -41,6 +41,7 @@ func usage() -> Never {
       civheadless farmfixtures
       civheadless townhistorycheck <seed> <town-id>
       civheadless worldupgradecheck
+      civheadless classicalhousecheck <directory>
       civheadless classicalreference <Beladale-view.json> <directory>
       civheadless neolithicreference <directory>
       civheadless neolithichouses <directory>
@@ -323,6 +324,12 @@ case "neolithichouses":
         try NeolithicHouseCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
     } catch { fail("NEO-03 house check failed — \(error)") }
 
+case "classicalhousecheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try ClassicalHouseCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("CLA-03 house check failed — \(error.localizedDescription)") }
+
 case "classicalreference":
     guard arguments.count == 4 else { usage() }
     do {
@@ -426,12 +433,23 @@ case "river":
     // that can leave diagnostic houses above the displayed carved surface.
     let placementTerrain = RiverChannel.supportedTerrain(RiverChannel.carvedTerrain(terrain,field:field),
         field:field,radius:RiverChannel.terrainSupportRadius(terrain,detail:2))
-    let geometry = CityBuilder.build(settlements: simulation.settlements,
+    var geometry = CityBuilder.build(settlements: simulation.settlements,
                                      era: simulation.era,
                                      year: simulation.year,
                                      terrain: placementTerrain,
                                      seed: seed,
                                      riverField: field)
+    if simulation.era == .classical {
+        do {
+            // Classical housing is fitted to submitted street and terrain
+            // meshes after the CPU builder returns its plot candidates.
+            let renderer = try Renderer(context: MetalContext(), terrain: terrain,
+                colorPixelFormat: .bgra8Unorm_srgb, depthPixelFormat: .depth32Float)
+            renderer.updateScene(simulation)
+            geometry.buildings = Dictionary(grouping: renderer.submittedBuildings(), by: \.path)
+                .mapValues { $0.map(\.instance) }
+        } catch { fail("Could not inspect submitted Classical buildings — \(error)") }
+    }
     let trees = CityBuilder.trees(terrain: placementTerrain,
                                   settlements: simulation.settlements,
                                   seed: seed,

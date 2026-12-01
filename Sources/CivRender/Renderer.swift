@@ -783,6 +783,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         } catch {
             NSLog("Evolving: field mesh failed — \(error)")
         }
+        if let site = classicalSite, !geometry.classicalPlots.isEmpty {
+            ClassicalHome.place(in: &geometry, scene: scene, site: site, clearance: &classicalHomeClearance)
+        }
         classicalReferenceStage = nil
         if showsClassicalReference, simulation.seed == ClassicalReference.seed,
            simulation.year == ClassicalReference.year, let site = classicalSite,
