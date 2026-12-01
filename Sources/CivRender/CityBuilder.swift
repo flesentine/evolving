@@ -1806,7 +1806,7 @@ enum CityBuilder {
                                        era: Era,
                                        seed: UInt64,
                                        into geometry: inout Geometry) {
-        guard era.rawValue >= Era.classical.rawValue else { return }
+        guard era.rawValue > Era.classical.rawValue else { return }
 
         let n = terrain.size
         let step = max(n / 28, 1)

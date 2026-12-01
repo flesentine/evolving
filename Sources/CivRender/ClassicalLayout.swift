@@ -142,10 +142,6 @@ enum ClassicalLayout: SettlementLayout {
                                              to: shore,
                                              roadClass: 1, width: cell * 0.6,
                                              terrain: terrain, chunks: 5)
-            landmarks.append(Landmark(kind: .dock,
-                                      center: shore,
-                                      facing: atan2(-hDir.x, -hDir.y),
-                                      scale: cell * 2.6))
         }
 
         plots.sort {
