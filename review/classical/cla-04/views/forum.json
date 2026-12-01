@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.09327981,
+    0.042722337,
+    -0.118139535
+  ],
+  "fov" : 48,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "CLA-04 forum",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.0806877,
+    0.024045717,
+    -0.14160097
+  ],
+  "width" : 1440,
+  "year" : 2010
+}

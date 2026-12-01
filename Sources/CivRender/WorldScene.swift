@@ -70,6 +70,7 @@ final class WorldScene {
     private(set) var cerealMesh: Mesh?
     private var roadFieldMask: FieldSurface.Mask?
     private(set) var activityStreets = FieldSurface.Mask()
+    private(set) var classicalPavingMesh: Mesh?
     private(set) var activityFields = FieldSurface.Mask()
     private(set) var roadBridges: [RoadBridge.Crossing] = []
     private(set) var unbridgedRoadPoints: [SIMD2<Float>] = []
@@ -786,10 +787,18 @@ final class WorldScene {
     func rebuildStreets(_ lines: [CityBuilder.StreetLine],
                         color: SIMD3<Float>,
                         surface: RoadSurface,
-                        clearance: FieldSurface.Mask = FieldSurface.Mask()) throws {
+                        clearance: FieldSurface.Mask = FieldSurface.Mask(),
+                        classical: Bool = false) throws {
         var vertices: [Vertex] = []
         var indices: [UInt32] = []
-        for (lineIndex, line) in lines.enumerated() {
+        if classical {
+            var reserved = clearance
+            reserved.insert(riverBankFootprint)
+            let mesh = ClassicalPaving.streets(lines, colour: color, scene: self, reserved: reserved)
+            vertices = mesh.vertices
+            indices = mesh.indices
+        }
+        for (lineIndex, line) in lines.enumerated() where !classical {
             let path = line.points
             guard path.count >= 2 else { continue }
             let half = max(line.width, 0.0008) * 0.5
@@ -813,7 +822,7 @@ final class WorldScene {
             }
         }
 
-        FieldSurface.exclude(clearance, from: &vertices, indices: &indices)
+        if !classical { FieldSurface.exclude(clearance, from: &vertices, indices: &indices) }
         activityStreets = FieldSurface.Mask()
         guard vertices.count >= 3, indices.count >= 3 else {
             streetMesh = nil
@@ -822,6 +831,13 @@ final class WorldScene {
         streetMesh = nil
         streetMesh = try Mesh(device: device, vertices: vertices, indices: indices)
         activityStreets = FieldSurface.Mask(mesh: streetMesh)
+    }
+
+    func rebuildClassicalPaving(_ paving: ClassicalPaving.MeshData) throws {
+        classicalPavingMesh = nil
+        guard !paving.indices.isEmpty else { return }
+        classicalPavingMesh = try Mesh(device: device, vertices: paving.vertices, indices: paving.indices)
+        activityStreets.insert(vertices: paving.vertices, indices: paving.indices)
     }
 
     func rebuildNeolithicYards(_ entrances: [NeolithicYards.Entrance], boxes: [InstanceData]) throws {

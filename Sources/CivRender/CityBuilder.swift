@@ -34,6 +34,7 @@ enum CityBuilder {
         var neolithicHomes: [NeolithicInheritance.Home] = []
         var bronzeHomes: [BronzeInheritance.Home] = []
         var classicalPlots: [Plot] = []
+        var classicalForums: [ClassicalForum.Request] = []
         var aqueductBoxes: [InstanceData] = []
         var bronzeLayout = BronzeLayout.Layout()
     }
@@ -301,18 +302,9 @@ enum CityBuilder {
             }
         }
 
-        // A classical agora is a paved rectangle at the grid centre.
-        if centreDry, era == .classical {
-            let ag = terrain.interpolatedHeight(x: s.x, z: s.z)
-            if ag > 0.004 {
-                let pave = translation(SIMD3(s.x, ag + 0.0003, s.z))
-                    * rotationY(plan.axis)
-                    * scaleMatrix(SIMD3(cell * 2.9, 0.0005, cell * 2.9))
-                geometry.boxes.append(InstanceData(
-                    model: pave,
-                    color: SIMD4(SIMD3(0.66, 0.63, 0.56), 0),
-                    material: SIMD4(2, 0, 0, 0)))
-            }
+        if era == .classical {
+            geometry.classicalForums.append(.init(town: s.id, centre: civicCentre,
+                                                    axis: plan.axis, population: population))
         }
 
         // Dense eras get a paved civic plaza instead of a solid block of towers.
@@ -740,7 +732,7 @@ enum CityBuilder {
                          terrain: terrain, seed: seed, into: &geometry)
         }
 
-        if era.rawValue >= Era.classical.rawValue {
+        if era.rawValue > Era.classical.rawValue {
             let ground = terrain.interpolatedHeight(x: s.x, z: s.z)
             if ground > 0.006 {
                 appendWell(s, ground: ground, seed: seed, into: &geometry)
@@ -750,7 +742,7 @@ enum CityBuilder {
 
         let fieldsStart = geometry.fields.count
         appendFields(s, all: all, era: era, year: year, terrain: terrain, seed: seed, into: &geometry)
-        let stallRoutes = era.rawValue >= Era.classical.rawValue
+        let stallRoutes = era.rawValue > Era.classical.rawValue
             ? appendStalls(s, terrain: terrain, seed: seed, river: river, into: &geometry) : []
         let routes: [(SIMD2<Float>, SIMD2<Float>)]
         switch activity {

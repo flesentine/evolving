@@ -34,6 +34,10 @@ enum FieldSurface {
 
         var isEmpty: Bool { polygons.isEmpty }
 
+        mutating func insert(_ mask: Mask) {
+            for polygon in mask.polygons { insert(polygon) }
+        }
+
         init(mesh: Mesh?) {
             guard let mesh, let indexBuffer = mesh.indexBuffer else { return }
             let vertices = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
@@ -42,6 +46,10 @@ enum FieldSurface {
         }
 
         init(vertices: [Vertex], indices: [UInt32]) {
+            insert(vertices: vertices, indices: indices)
+        }
+
+        mutating func insert(vertices: [Vertex], indices: [UInt32]) {
             insertTriangles(count: indices.count) { vertices[Int(indices[$0])] }
         }
 
@@ -220,7 +228,9 @@ enum FieldSurface {
 
     /// Clip proposed ground patches against the submitted terrain triangles.
     /// Resolve overlap in input order so surfaces cannot fight for depth.
-    static func drape(_ patches: [GroundPatch], scene: WorldScene, roads: Mask, streets: Mask)
+    static func drape(_ patches: [GroundPatch], scene: WorldScene, roads: Mask, streets: Mask,
+                      reserved: Mask = Mask(), maximumSlope: Float = 0.72, uvScale: Float = 1,
+                      requireStreetLane: Bool = false)
         -> (vertices: [Vertex], indices: [UInt32]) {
         let grid = (scene.terrain.size - 1) * 2 + 1
         let spacing = scene.terrain.cellSize / 2
@@ -236,11 +246,15 @@ enum FieldSurface {
             let water = scene.riverField.nearbyTriangles(parcel).filter {
                 RiverPolygon.area($0) < 0 && RiverPolygon.overlaps(parcel, $0)
             }
-            let pieces = cut(parcel, around: water + roads.nearby(parcel) + streets.nearby(parcel) + occupied.nearby(parcel))
+            let obstacles = water + roads.nearby(parcel) + streets.nearby(parcel)
+                + reserved.nearby(parcel) + occupied.nearby(parcel)
+            let pieces = cut(parcel, around: obstacles)
             let centre = patch.centre
             let across = patch.across
             let along = SIMD2(-across.y, across.x)
             let colour = patch.colour
+            let firstIndex = indices.count
+            var footprint: [[Vertex]] = []
 
             for piece in pieces {
                 let box = Bounds(piece)
@@ -254,7 +268,7 @@ enum FieldSurface {
                                                     facet[2].position - facet[0].position)
                             // Stop at steep escarpments rather than planting
                             // crops on cuts that cannot be worked.
-                            guard normal.y > 0, simd_length(SIMD2(normal.x, normal.z)) <= normal.y * 0.72 else { continue }
+                            guard normal.y > 0, simd_length(SIMD2(normal.x, normal.z)) <= normal.y * maximumSlope else { continue }
                             let intersection = RiverGeometryChecks.intersection(facet, piece)
                             guard intersection.count >= 3 else { continue }
                             var patch = dryGround(intersection)
@@ -265,7 +279,7 @@ enum FieldSurface {
                             for var vertex in patch {
                                 let local = (xz(vertex) - centre) * metres
                                 vertex.position.y += cropLift
-                                vertex.uv = SIMD2(simd_dot(local, across), simd_dot(local, along))
+                                vertex.uv = SIMD2(simd_dot(local, across), simd_dot(local, along)) * uvScale
                                 vertex.color = colour
                                 vertices.append(vertex)
                             }
@@ -278,9 +292,67 @@ enum FieldSurface {
                         }
                     }
                 }
-                if vertices.count > first { occupied.insert(piece) }
+                if vertices.count > first { footprint.append(piece) }
+            }
+            if requireStreetLane {
+                let street = Array(indices[firstIndex...])
+                indices.removeSubrange(firstIndex...)
+                let usable = usableStreetFaces(street, vertices: vertices, patch: patch)
+                indices.append(contentsOf: usable)
+                occupied.insert(vertices: vertices, indices: usable)
+            } else {
+                for piece in footprint { occupied.insert(piece) }
             }
         }
         return (vertices, indices)
+    }
+
+    /// Clipping can leave isolated pieces between an arterial and the slope it crosses.
+    /// Keep connected sections that include the proposed lane and room to walk beside it.
+    private static func usableStreetFaces(_ indices: [UInt32], vertices: [Vertex], patch: GroundPatch)
+        -> [UInt32] {
+        let weld: Float = 0.002 / metres
+        let faces = stride(from: 0, to: indices.count, by: 3).map { Array(indices[$0..<($0 + 3)]) }
+        var byPoint: [SIMD2<Int32>: [Int]] = [:]
+        let keys = faces.enumerated().map { face, indices in
+            indices.map { index -> SIMD2<Int32> in
+                let point = xz(vertices[Int(index)]) / weld
+                let key = SIMD2(Int32(point.x.rounded()), Int32(point.y.rounded()))
+                byPoint[key, default: []].append(face)
+                return key
+            }
+        }
+        var visited = Array(repeating: false, count: faces.count)
+        var keep = visited
+        for start in faces.indices where !visited[start] {
+            var section = [start]
+            visited[start] = true
+            var next = 0
+            var minCross = Float.infinity
+            var maxCross = -Float.infinity
+            var area: Double = 0
+            while next < section.count {
+                let face = section[next]
+                next += 1
+                let triangle = faces[face].map { vertices[Int($0)] }
+                for vertex in triangle {
+                    let across = simd_dot(xz(vertex) - patch.centre, patch.across)
+                    minCross = min(minCross, across)
+                    maxCross = max(maxCross, across)
+                }
+                area += abs(RiverPolygon.area(triangle))
+                for key in keys[face] {
+                    for neighbour in byPoint.removeValue(forKey: key) ?? [] where !visited[neighbour] {
+                        visited[neighbour] = true
+                        section.append(neighbour)
+                    }
+                }
+            }
+            if minCross <= -0.18 / metres, maxCross >= 0.18 / metres,
+               area >= 1.15 / Double(metres * metres) {
+                for face in section { keep[face] = true }
+            }
+        }
+        return faces.indices.filter { keep[$0] }.flatMap { faces[$0] }
     }
 }

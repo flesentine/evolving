@@ -325,6 +325,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var neolithicHomesAtBronzeBoundary: (seed: UInt64, homes: [NeolithicInheritance.Home])?
     private var bronzeHomesAtClassicalBoundary: (seed: UInt64, homes: [BronzeInheritance.Home])?
     private(set) var classicalBronzeHomes: [BronzeInheritance.Home] = []
+    private(set) var classicalForums: [ClassicalForum.Plaza] = []
+    private(set) var classicalEntrances: [ClassicalHome.Entrance] = []
     private var classicalHomeClearance = FieldSurface.Mask()
     private(set) var neolithicBarrow: NeolithicBarrow.Placement?
     private(set) var neolithicHerds: [NeolithicHerds.Herd] = []
@@ -760,7 +762,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         do {
             try scene.rebuildStreets(geometry.streetLines,
                                      color: streetStyle.color * 0.58,
-                                     surface: RoadSurface.forStreet(simulation.era), clearance: classicalHomeClearance)
+                                     surface: RoadSurface.forStreet(simulation.era), clearance: classicalHomeClearance,
+                                     classical: classical)
         } catch {
             NSLog("Evolving: street mesh failed — \(error)")
         }
@@ -777,15 +780,24 @@ final class Renderer: NSObject, MTKViewDelegate {
         bronzeWalks = geometry.bronzeLayout.walks.mapValues { routes in
             routes.filter { $0.samples().allSatisfy(groundPaths.covers) }
         }
-        boxBatch.update(geometry.boxes, device: context.device)
         do {
             try scene.rebuildFields(geometry.fields, recordFootprint: simulation.era == .neolithic)
         } catch {
             NSLog("Evolving: field mesh failed — \(error)")
         }
-        if let site = classicalSite, !geometry.classicalPlots.isEmpty {
-            ClassicalHome.place(in: &geometry, scene: scene, site: site, clearance: &classicalHomeClearance)
+        var civicPaving = ClassicalPaving.MeshData()
+        classicalForums = []
+        classicalEntrances = []
+        if var site = classicalSite {
+            ClassicalPaving.reserve(geometry, in: &site)
+            classicalForums = ClassicalForum.place(in: &geometry, scene: scene, site: &site,
+                                                    clearance: classicalHomeClearance, paving: &civicPaving)
+            classicalEntrances = ClassicalHome.place(in: &geometry, scene: scene, site: &site,
+                                                      clearance: &classicalHomeClearance, paving: &civicPaving)
         }
+        do { try scene.rebuildClassicalPaving(civicPaving) }
+        catch { NSLog("Evolving: Classical paving failed — \(error)") }
+        boxBatch.update(geometry.boxes, device: context.device)
         classicalReferenceStage = nil
         if showsClassicalReference, simulation.seed == ClassicalReference.seed,
            simulation.year == ClassicalReference.year, let site = classicalSite,
@@ -3212,6 +3224,10 @@ final class Renderer: NSObject, MTKViewDelegate {
                 encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             }
             draw(streets, with: encoder, instances: 1)
+        }
+        if let paving = scene.classicalPavingMesh, let buffer = streetIdentityBuffer {
+            encoder.setVertexBuffer(buffer, offset: 0, index: 2)
+            draw(paving, with: encoder, instances: 1)
         }
         if let roads = scene.roadMesh {
             if let buffer = roadIdentityBuffer {

@@ -41,6 +41,7 @@ func usage() -> Never {
       civheadless farmfixtures
       civheadless townhistorycheck <seed> <town-id>
       civheadless worldupgradecheck
+      civheadless classicalforumcheck <directory>
       civheadless classicalhousecheck <directory>
       civheadless classicalreference <Beladale-view.json> <directory>
       civheadless neolithicreference <directory>
@@ -323,6 +324,12 @@ case "neolithichouses":
     do {
         try NeolithicHouseCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
     } catch { fail("NEO-03 house check failed — \(error)") }
+
+case "classicalforumcheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try ClassicalForumCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("CLA-04 forum check failed — \(error.localizedDescription)") }
 
 case "classicalhousecheck":
     guard arguments.count == 3 else { usage() }

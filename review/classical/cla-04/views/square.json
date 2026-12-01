@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.19494836,
+    0.04453918,
+    0.04435676
+  ],
+  "fov" : 48,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "CLA-04 square",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.16846755,
+    0.02638918,
+    0.041569866
+  ],
+  "width" : 1440,
+  "year" : 2010
+}

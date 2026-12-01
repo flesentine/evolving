@@ -204,7 +204,7 @@ enum BronzeTransitionCheck {
               aqueduct.allSatisfy({ staticFootprints.contains($0) })
         else { throw Failure("A Classical civic landmark or part of an aqueduct was displaced") }
         print("PASS exact Classical civic landmarks and aqueducts")
-        let currentHousing = Set(ClassicalHome.allCases.map(\.path))
+        let currentHousing = Set(ClassicalHome.allCases.map(\.path) + [ClassicalForum.basilica])
         let expected = baseline.buildings.keys.sorted().flatMap { path in
             baseline.buildings[path, default: []].compactMap { item -> Submitted? in
                 let footprint = RiverPlacement.transformed(RiverPlacement.authoredBounds(path), by: item.model)
