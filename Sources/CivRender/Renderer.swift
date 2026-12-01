@@ -327,6 +327,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var classicalBronzeHomes: [BronzeInheritance.Home] = []
     private(set) var classicalForums: [ClassicalForum.Plaza] = []
     private(set) var classicalEntrances: [ClassicalHome.Entrance] = []
+    private(set) var classicalGates: [ClassicalFortification.Gate] = []
+    private var classicalRoadSegments: [RoadBuilder.Segment] = []
     private var classicalHomeClearance = FieldSurface.Mask()
     private(set) var neolithicBarrow: NeolithicBarrow.Placement?
     private(set) var neolithicHerds: [NeolithicHerds.Herd] = []
@@ -660,6 +662,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             lastRoadEra = simulation.era
             lastRoadInputs = roadInputs
             let segments = RoadBuilder.segments(for: simulation, terrain: scene.terrain)
+            classicalRoadSegments = simulation.era == .classical ? segments : []
             let style = Renderer.roadStyle(for: simulation.era)
             do {
                 try scene.rebuildRoads(segments, color: style.color,
@@ -752,7 +755,6 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         coneBatch.update(geometry.cones, device: context.device)
         gableBatch.update(geometry.gables, device: context.device)
-        archBatch.update(geometry.arches, device: context.device)
         smokeEmitters = geometry.smoke
         streetGrids = geometry.streets
 
@@ -788,16 +790,30 @@ final class Renderer: NSObject, MTKViewDelegate {
         var civicPaving = ClassicalPaving.MeshData()
         classicalForums = []
         classicalEntrances = []
+        classicalGates = []
         if var site = classicalSite {
             ClassicalPaving.reserve(geometry, in: &site)
             classicalForums = ClassicalForum.place(in: &geometry, scene: scene, site: &site,
                                                     clearance: classicalHomeClearance, paving: &civicPaving)
             classicalEntrances = ClassicalHome.place(in: &geometry, scene: scene, site: &site,
                                                       clearance: &classicalHomeClearance, paving: &civicPaving)
+            var reserved = classicalHomeClearance
+            reserved.insert(civicPaving.mask)
+            classicalGates = ClassicalFortification.place(towns: livingSettlements, segments: classicalRoadSegments,
+                                                          scene: scene, site: site, reserved: reserved)
+            geometry.boxes.append(contentsOf: classicalGates.flatMap(\.boxes))
+            geometry.arches.append(contentsOf: classicalGates.map(\.arch))
+            for gate in classicalGates {
+                for support in gate.foundations {
+                    classicalHomeClearance.insertFootprint(
+                        RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: support.model))
+                }
+            }
         }
         do { try scene.rebuildClassicalPaving(civicPaving) }
         catch { NSLog("Evolving: Classical paving failed — \(error)") }
         boxBatch.update(geometry.boxes, device: context.device)
+        archBatch.update(geometry.arches, device: context.device)
         classicalReferenceStage = nil
         if showsClassicalReference, simulation.seed == ClassicalReference.seed,
            simulation.year == ClassicalReference.year, let site = classicalSite,
@@ -940,6 +956,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             .flatMap { batch, bounds in
                 readInstances(batch).map { RiverPlacement.transformed(bounds, by: $0.model) }
             }
+    }
+
+    func submittedGate(_ gate: ClassicalFortification.Gate) -> (boxes: [InstanceData], arch: InstanceData?) {
+        let boxes = readInstances(boxBatch)
+        let supports = gate.boxes.compactMap { expected in boxes.first { $0.model == expected.model } }
+        return (supports, readInstances(archBatch).first { $0.model == gate.arch.model })
     }
 
     func submittedBarrow() -> (instances: [InstanceData], vertices: [Vertex]) {

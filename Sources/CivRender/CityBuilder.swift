@@ -792,11 +792,6 @@ enum CityBuilder {
             appendWalls(s, gateAngles: plan.gates, maxRadius: wallLimit,
                         builtRadius: wallCoreRadius, corePlots: wallCorePlots,
                         margin: 1.04, terrain: terrain, seed: seed, into: &geometry)
-        } else if era == .classical && s.population > 300 && wallCoreRadius > 0 {
-            appendWalls(s, gateAngles: plan.gates, maxRadius: wallLimit,
-                        builtRadius: wallCoreRadius, corePlots: wallCorePlots,
-                        margin: 1.04, height: 0.0058,
-                        terrain: terrain, seed: seed, into: &geometry)
         } else if era == .renaissance && s.population > 260 && wallCoreRadius > 0 {
             appendWalls(s, gateAngles: plan.gates, maxRadius: wallLimit,
                         builtRadius: wallCoreRadius, corePlots: wallCorePlots,
