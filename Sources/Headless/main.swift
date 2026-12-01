@@ -43,6 +43,7 @@ func usage() -> Never {
       civheadless worldupgradecheck
       civheadless classicalforumcheck <directory>
       civheadless classicalgatecheck <directory>
+      civheadless classicalaqueductcheck <directory>
       civheadless classicalhousecheck <directory>
       civheadless classicalreference <Beladale-view.json> <directory>
       civheadless neolithicreference <directory>
@@ -325,6 +326,12 @@ case "neolithichouses":
     do {
         try NeolithicHouseCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
     } catch { fail("NEO-03 house check failed — \(error)") }
+
+case "classicalaqueductcheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try ClassicalAqueductCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("CLA-06 aqueduct check failed — \(error.localizedDescription)") }
 
 case "classicalgatecheck":
     guard arguments.count == 3 else { usage() }
@@ -616,19 +623,10 @@ case "plan":
                      plan.plots.count, plan.roads.count,
                      plan.water?.count ?? 0, plan.wall?.count ?? 0,
                      districts as NSString))
-        if !plan.landmarks.isEmpty || plan.aqueduct != nil {
-            let kinds = plan.landmarks.map { "\($0.kind)" }.joined(separator: ",")
-            print("      landmarks [\(kinds)] aqueduct \(plan.aqueduct?.count ?? 0)")
-            for landmark in plan.landmarks {
-                print(String(format: "        %@ at %+.3f,%+.3f scale %.4f",
-                             "\(landmark.kind)" as NSString,
-                             landmark.center.x, landmark.center.y, landmark.scale))
-            }
-            if let aqueduct = plan.aqueduct {
-                for p in aqueduct.prefix(2) {
-                    print(String(format: "        aqueduct %+.3f,%+.3f", p.x, p.y))
-                }
-            }
+        for landmark in plan.landmarks {
+            print(String(format: "      %@ at %+.3f,%+.3f scale %.4f",
+                         "\(landmark.kind)" as NSString,
+                         landmark.center.x, landmark.center.y, landmark.scale))
         }
         if let water = plan.water, let first = water.first, let last = water.last {
             print(String(format: "      water %+.3f,%+.3f -> %+.3f,%+.3f",

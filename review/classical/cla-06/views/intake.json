@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.08495021,
+    0.034758158,
+    -0.009399675
+  ],
+  "fov" : 48,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "CLA-06 intake for settlement 9",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 10,
+  "snow" : false,
+  "target" : [
+    0.081360385,
+    0.018858155,
+    -0.030167136
+  ],
+  "width" : 1440,
+  "year" : 2750
+}

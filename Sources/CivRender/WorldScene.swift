@@ -72,6 +72,7 @@ final class WorldScene {
     private(set) var activityStreets = FieldSurface.Mask()
     private(set) var classicalPavingMesh: Mesh?
     private(set) var classicalApproachMesh: Mesh?
+    private(set) var classicalAqueductMesh: Mesh?
     private(set) var activityFields = FieldSurface.Mask()
     private(set) var roadBridges: [RoadBridge.Crossing] = []
     private(set) var unbridgedRoadPoints: [SIMD2<Float>] = []
@@ -846,6 +847,12 @@ final class WorldScene {
         guard !paving.indices.isEmpty else { return }
         classicalApproachMesh = try Mesh(device: device, vertices: paving.vertices, indices: paving.indices)
         activityStreets.insert(vertices: paving.vertices, indices: paving.indices)
+    }
+
+    func rebuildClassicalAqueducts(_ supplies: [ClassicalAqueduct.Supply]) throws {
+        classicalAqueductMesh = nil
+        let vertices = supplies.flatMap(\.channel)
+        if !vertices.isEmpty { classicalAqueductMesh = try Mesh(device: device, vertices: vertices) }
     }
 
     func rebuildNeolithicYards(_ entrances: [NeolithicYards.Entrance], boxes: [InstanceData]) throws {

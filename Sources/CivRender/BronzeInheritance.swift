@@ -65,9 +65,6 @@ enum BronzeInheritance {
                 site.solid.insertFootprint(RiverPlacement.transformed(bounds, by: instance.model))
             }
         }
-        for instance in geometry.aqueductBoxes {
-            site.solid.insertFootprint(RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: instance.model))
-        }
         let arch = RiverPlacement.bounds(Geometry.arch())
         for instance in geometry.arches {
             site.solid.insertFootprint(RiverPlacement.transformed(arch, by: instance.model))

@@ -329,6 +329,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var classicalEntrances: [ClassicalHome.Entrance] = []
     private(set) var classicalGates: [ClassicalFortification.Gate] = []
     private(set) var classicalApproaches: [ClassicalApproach.Link] = []
+    private(set) var classicalWaterSupplies: [ClassicalAqueduct.Supply] = []
     private var classicalRoadSegments: [RoadBuilder.Segment] = []
     private var classicalHomeClearance = FieldSurface.Mask()
     private(set) var neolithicBarrow: NeolithicBarrow.Placement?
@@ -794,6 +795,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         classicalEntrances = []
         classicalGates = []
         classicalApproaches = []
+        classicalWaterSupplies = []
         if var site = classicalSite {
             ClassicalPaving.reserve(geometry, in: &site)
             classicalForums = ClassicalForum.place(in: &geometry, scene: scene, site: &site,
@@ -816,11 +818,25 @@ final class Renderer: NSObject, MTKViewDelegate {
                 scene: scene, site: site, civic: civicPaving.mask, reserved: classicalHomeClearance)
             classicalApproaches = approach.links
             approachPaving = approach.paving
+            var streets = scene.activityStreets
+            streets.insert(civicPaving.mask)
+            streets.insert(approachPaving.mask)
+            classicalWaterSupplies = ClassicalAqueduct.place(towns: livingSettlements, scene: scene,
+                site: site, streets: streets, reserved: classicalHomeClearance)
+            let waterworks = classicalWaterSupplies.flatMap(\.boxes)
+            for instance in waterworks {
+                classicalHomeClearance.insertFootprint(
+                    RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: instance.model))
+            }
+            geometry.boxes += waterworks
+            geometry.arches += classicalWaterSupplies.flatMap(\.arches)
         }
         do { try scene.rebuildClassicalPaving(civicPaving) }
         catch { NSLog("Evolving: Classical paving failed — \(error)") }
         do { try scene.rebuildClassicalApproaches(approachPaving) }
         catch { NSLog("Evolving: Classical approach paving failed — \(error)") }
+        do { try scene.rebuildClassicalAqueducts(classicalWaterSupplies) }
+        catch { NSLog("Evolving: Classical aqueducts failed — \(error)") }
         boxBatch.update(geometry.boxes, device: context.device)
         archBatch.update(geometry.arches, device: context.device)
         classicalReferenceStage = nil
@@ -971,6 +987,12 @@ final class Renderer: NSObject, MTKViewDelegate {
         let boxes = readInstances(boxBatch)
         let supports = gate.boxes.compactMap { expected in boxes.first { $0.model == expected.model } }
         return (supports, readInstances(archBatch).first { $0.model == gate.arch.model })
+    }
+
+    func submittedWaterworks(_ supply: ClassicalAqueduct.Supply) -> (boxes: [InstanceData], arches: [InstanceData]) {
+        let boxes = readInstances(boxBatch), arches = readInstances(archBatch)
+        return (supply.boxes.compactMap { expected in boxes.first { $0.model == expected.model } },
+                supply.arches.compactMap { expected in arches.first { $0.model == expected.model } })
     }
 
     func submittedBarrow() -> (instances: [InstanceData], vertices: [Vertex]) {
@@ -3263,6 +3285,10 @@ final class Renderer: NSObject, MTKViewDelegate {
         if let approach = scene.classicalApproachMesh, let buffer = streetIdentityBuffer {
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(approach, with: encoder, instances: 1)
+        }
+        if let aqueduct = scene.classicalAqueductMesh, let buffer = streetIdentityBuffer {
+            encoder.setVertexBuffer(buffer, offset: 0, index: 2)
+            draw(aqueduct, with: encoder, instances: 1)
         }
         if let roads = scene.roadMesh {
             if let buffer = roadIdentityBuffer {

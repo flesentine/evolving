@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.13631931,
+    0.029985588,
+    0.03213274
+  ],
+  "fov" : 48,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "CLA-06 basin for settlement 9",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 10,
+  "snow" : false,
+  "target" : [
+    0.1397202,
+    0.01637049,
+    0.05180718
+  ],
+  "width" : 1440,
+  "year" : 2750
+}

@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.10581684,
+    0.13185999,
+    -0.016505588
+  ],
+  "fov" : 48,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "CLA-06 route for settlement 9",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 10,
+  "snow" : false,
+  "target" : [
+    0.11054029,
+    0.018396309,
+    0.010820022
+  ],
+  "width" : 1440,
+  "year" : 2750
+}

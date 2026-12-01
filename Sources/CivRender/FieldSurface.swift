@@ -93,6 +93,15 @@ enum FieldSurface {
             }
         }
 
+        func highestSurface(over points: [SIMD2<Float>]) -> Float? {
+            let footprint = points.map(FieldSurface.projection)
+            return nearby(footprint).compactMap { face -> Float? in
+                let overlap = RiverGeometryChecks.intersection(face, footprint)
+                guard abs(RiverPolygon.area(overlap)) > RiverPolygon.areaEpsilon else { return nil }
+                return overlap.map(\.position.y).max()
+            }.max()
+        }
+
         func covers(_ point: SIMD2<Float>) -> Bool {
             height(at: point) != nil
         }

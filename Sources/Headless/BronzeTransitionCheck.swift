@@ -195,15 +195,9 @@ enum BronzeTransitionCheck {
         let civic = baseline.buildings.keys.sorted().filter { $0.hasPrefix("__") }.flatMap { path in
             baseline.buildings[path, default: []].map { (path, $0) }
         }
-        let aqueduct = baseline.aqueductBoxes.map {
-            RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: $0.model)
-        } + baseline.arches.map {
-            RiverPlacement.transformed(RiverPlacement.bounds(Geometry.arch()), by: $0.model)
-        }
-        guard civic.allSatisfy({ item in buildings.contains { exact(item, $0) } }),
-              aqueduct.allSatisfy({ staticFootprints.contains($0) })
-        else { throw Failure("A Classical civic landmark or part of an aqueduct was displaced") }
-        print("PASS exact Classical civic landmarks and aqueducts")
+        guard civic.allSatisfy({ item in buildings.contains { exact(item, $0) } })
+        else { throw Failure("A Classical civic landmark was displaced") }
+        print("PASS exact Classical civic landmarks")
         let currentHousing = Set(ClassicalHome.allCases.map(\.path) + [ClassicalForum.basilica])
         let expected = baseline.buildings.keys.sorted().flatMap { path in
             baseline.buildings[path, default: []].compactMap { item -> Submitted? in
