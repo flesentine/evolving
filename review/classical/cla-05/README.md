@@ -17,7 +17,7 @@ CLA-04 is on the left and CLA-05 is on the right. Both sides use the same seed, 
 
 The [approach](timeline-approach.jpg) and [overhead view](timeline-overhead.jpg) were also captured from the installed Timeline window.
 
-At Norimton, a gap still separates the inside road endpoint and the local paved grid. The verified route covers 12 m of road through the opening. The full paved connection into town remains open for Epic 2.
+The original overhead comparison shows the gap beyond Norimton’s gate. The [follow-up comparison](norimton-connection.jpg) shows the same camera before and after an 11 m paved link joins the elevated road to the town grid. The lane turns past the nearby houses, and its shoulders taper into the terrain.
 
 ## Replay
 
@@ -48,3 +48,9 @@ The fixture checks submitted gate instances and arch vertices against road heigh
 All three years produced exact gate transforms when opened directly and when reached by scrubbing. The Classical forum and house checks passed. Bronze inheritance passed for seeds 1, 8, and 10. At seed 8 and year 2750, the river mesh hash `4cdf3cfb2a9447a3` and submitted terrain hash `5159965847ff5c8d` matched CLA-04, with zero static placement violations.
 
 Build, verify, and install passed. The installed saver presented 46 frames in a 1.5-second smoke test. Player rendered year 2010. Timeline navigation passed, and the installed Timeline rendered both saved Norimton views at year 2750.
+
+## Norimton connection follow-up
+
+At seed 8 and year 2750, the gate fixture verifies the road from the arch to the link and tests the centre and both sides of the link against the uploaded road, connector, and street surfaces. It confirms the gap when the connector is excluded, and checks the placed route after direct-open and scrub. The existing housing, forum, and river placement checks passed. The river and submitted terrain hashes matched the original CLA-05 build.
+
+Build, verify, and install passed again. Player, the installed saver, and both saved Timeline views rendered. The [installed overhead capture](timeline-norimton-connection.jpg) shows the connected route.

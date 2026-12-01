@@ -11,6 +11,8 @@ enum ClassicalFortification {
         let outward: SIMD2<Float>
         let roadWidth: Float
         let route: [SIMD2<Float>]
+        /// The routed road from the town-side end up to the centre of the gate.
+        var townRoad: [SIMD2<Float>] = []
         let wingLengths: [Int]
         let foundations: [InstanceData]
         let boxes: [InstanceData]
@@ -66,8 +68,9 @@ enum ClassicalFortification {
                 guard let inside, let outside else { continue }
                 let route = Array(inside.reversed()) + [centre] + outside
                 let width = Renderer.roadStyle(for: .classical).width * segment.widthScale
-                if let gate = try? gatehouse(town: town.id, centre: centre, outward: outward, roadWidth: width,
+                if var gate = try? gatehouse(town: town.id, centre: centre, outward: outward, roadWidth: width,
                                               route: route, scene: scene, site: site, fields: fields, reserved: reserved) {
+                    gate.townRoad = Array(ordered[...i]) + [centre]
                     return gate
                 }
             }

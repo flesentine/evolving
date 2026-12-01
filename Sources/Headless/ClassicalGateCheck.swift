@@ -71,6 +71,51 @@ enum ClassicalGateCheck {
                            time: view.animationTime, to: directory.appendingPathComponent(name + ".png"))
     }
 
+    private static func checkNorimton(_ renderer: Renderer, scrub: Renderer, town: Int32) throws {
+        let scene = renderer.scene
+        let roads = scene.activityRoads
+        guard let gate = renderer.classicalGates.first(where: { $0.town == town }),
+              let link = renderer.classicalApproaches.first(where: { $0.town == town }),
+              let other = scrub.classicalApproaches.first(where: { $0.town == town }),
+              link.walk.a == other.walk.a, link.walk.b == other.walk.b,
+              let mesh = scene.classicalApproachMesh, let indices = mesh.indexBuffer else {
+            throw Failure("Norimton has no reproducible paved connection into town")
+        }
+        var streets = FieldSurface.Mask(mesh: scene.streetMesh)
+        streets.insert(FieldSurface.Mask(mesh: scene.classicalPavingMesh))
+        let approach = FieldSurface.Mask(mesh: mesh)
+        let offsets: [Float] = [-0.4 / metres, 0, 0.4 / metres]
+        let heading = simd_normalize(link.walk.b - link.walk.a)
+        let across = SIMD2(-heading.y, heading.x)
+        for offset in offsets {
+            let lateral = across * offset
+            let walk = BronzeLayout.Walk(a: link.walk.a + lateral, b: link.walk.b + lateral)
+            guard roads.covers(walk.a), streets.covers(walk.b),
+                  !ClassicalPaving.connected(walk, on: [roads, streets]),
+                  ClassicalPaving.connected(walk, on: [roads, approach, streets])
+            else { throw Failure("Norimton's submitted approach has a gap or step") }
+        }
+        guard let first = gate.townRoad.dropFirst().first,
+              ClassicalPaving.connected(.init(a: link.walk.a, b: first), on: [roads]),
+              zip(gate.townRoad.dropFirst(), gate.townRoad.dropFirst(2)).allSatisfy({
+                  ClassicalPaving.connected(.init(a: $0, b: $1), on: [roads])
+              }) else { throw Failure("The paved link does not reach Norimton's gate road") }
+
+        let vertices = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
+        let faces = indices.contents().assumingMemoryBound(to: UInt32.self)
+        for i in stride(from: 0, to: mesh.indexCount, by: 3) {
+            let face = (i..<(i + 3)).map { vertices[Int(faces[$0])] }
+            let outline = face.map { SIMD2($0.position.x, $0.position.z) }
+            guard !scene.riverField.intersectsFootprint(outline),
+                  !scene.riverBankFootprint.intersectsFootprint(outline),
+                  face.allSatisfy({ vertex in
+                      let p = vertex.position
+                      return p.y >= scene.renderedTerrainHeight(at: SIMD2(p.x, p.z))
+                  }) else { throw Failure("An approach triangle crosses wet ground or cuts below the terrain") }
+        }
+        print("PASS Norimton: paved gate-to-grid connection, three continuous lanes, dry submitted geometry and scrub parity")
+    }
+
     static func run(directory: URL) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let terrain = WorldGen.generate(seed: 8)
@@ -94,6 +139,9 @@ enum ClassicalGateCheck {
                 $0.town == $1.town && $0.arch.model == $1.arch.model && $0.boxes.map(\.model) == $1.boxes.map(\.model)
             }) else { throw Failure("Gate placement differs between direct-open and scrub at \(year)") }
             for gate in gates { try inspect(gate, renderer: renderer) }
+            if year == 2750, let norimton = direct.settlements.first(where: { $0.name == "Norimton" }) {
+                try checkNorimton(renderer, scrub: scrub, town: norimton.id)
+            }
             let eligible = direct.settlements.filter { $0.isAlive && $0.population > 300 }
             let omitted = eligible.filter { town in !gates.contains { $0.town == town.id } }
             print("PASS year \(Int(year)): \(gates.count) gates, \(omitted.count) eligible towns with no fitting gate, exact direct-open and scrub")

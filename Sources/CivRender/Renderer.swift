@@ -328,6 +328,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var classicalForums: [ClassicalForum.Plaza] = []
     private(set) var classicalEntrances: [ClassicalHome.Entrance] = []
     private(set) var classicalGates: [ClassicalFortification.Gate] = []
+    private(set) var classicalApproaches: [ClassicalApproach.Link] = []
     private var classicalRoadSegments: [RoadBuilder.Segment] = []
     private var classicalHomeClearance = FieldSurface.Mask()
     private(set) var neolithicBarrow: NeolithicBarrow.Placement?
@@ -788,9 +789,11 @@ final class Renderer: NSObject, MTKViewDelegate {
             NSLog("Evolving: field mesh failed — \(error)")
         }
         var civicPaving = ClassicalPaving.MeshData()
+        var approachPaving = ClassicalPaving.MeshData()
         classicalForums = []
         classicalEntrances = []
         classicalGates = []
+        classicalApproaches = []
         if var site = classicalSite {
             ClassicalPaving.reserve(geometry, in: &site)
             classicalForums = ClassicalForum.place(in: &geometry, scene: scene, site: &site,
@@ -809,9 +812,15 @@ final class Renderer: NSObject, MTKViewDelegate {
                         RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: support.model))
                 }
             }
+            let approach = ClassicalApproach.place(gates: classicalGates, towns: livingSettlements,
+                scene: scene, site: site, civic: civicPaving.mask, reserved: classicalHomeClearance)
+            classicalApproaches = approach.links
+            approachPaving = approach.paving
         }
         do { try scene.rebuildClassicalPaving(civicPaving) }
         catch { NSLog("Evolving: Classical paving failed — \(error)") }
+        do { try scene.rebuildClassicalApproaches(approachPaving) }
+        catch { NSLog("Evolving: Classical approach paving failed — \(error)") }
         boxBatch.update(geometry.boxes, device: context.device)
         archBatch.update(geometry.arches, device: context.device)
         classicalReferenceStage = nil
@@ -3250,6 +3259,10 @@ final class Renderer: NSObject, MTKViewDelegate {
         if let paving = scene.classicalPavingMesh, let buffer = streetIdentityBuffer {
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(paving, with: encoder, instances: 1)
+        }
+        if let approach = scene.classicalApproachMesh, let buffer = streetIdentityBuffer {
+            encoder.setVertexBuffer(buffer, offset: 0, index: 2)
+            draw(approach, with: encoder, instances: 1)
         }
         if let roads = scene.roadMesh {
             if let buffer = roadIdentityBuffer {
