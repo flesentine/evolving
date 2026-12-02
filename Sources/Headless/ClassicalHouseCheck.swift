@@ -7,7 +7,7 @@ enum ClassicalHouseCheck {
         init(_ message: String) { errorDescription = message }
     }
 
-    private struct Face {
+    struct Face {
         let a: SIMD3<Float>
         let b: SIMD3<Float>
         let c: SIMD3<Float>

@@ -332,6 +332,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var classicalApproaches: [ClassicalApproach.Link] = []
     private(set) var classicalWaterSupplies: [ClassicalAqueduct.Supply] = []
     private(set) var classicalPort: ClassicalWaterfront.Port?
+    private(set) var classicalBaths: [ClassicalBaths.Bath] = []
     private var classicalRoadSegments: [RoadBuilder.Segment] = []
     private var classicalHomeClearance = FieldSurface.Mask()
     private(set) var neolithicBarrow: NeolithicBarrow.Placement?
@@ -341,6 +342,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var hearthSources: [HearthEffects.Source] = []
     private(set) var submittedHearthLights: [SIMD4<Float>] = []
     private var submittedHearthPuffCount = 0
+    private var submittedBathPuffCount = 0
     private var carPaths: [CarPath] = []
     private var boatPaths: [BoatPath] = []
     private var railPoints: [SIMD2<Float>] = []
@@ -798,6 +800,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         classicalApproaches = []
         classicalWaterSupplies = []
         classicalPort = nil
+        classicalBaths = []
         if var site = classicalSite {
             ClassicalPaving.reserve(geometry, in: &site)
             classicalForums = ClassicalForum.place(in: &geometry, scene: scene, site: &site,
@@ -846,12 +849,24 @@ final class Renderer: NSObject, MTKViewDelegate {
             if let port = classicalPort {
                 classicalHomeClearance.insertFootprint(port.store)
                 for box in port.boxes {
-                    classicalHomeClearance.insertFootprint(
-                        RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: box.model))
+                    let footprint = RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: box.model)
+                    classicalHomeClearance.insertFootprint(footprint)
+                    waterfrontClearance.insertFootprint(footprint)
                 }
+                waterfrontClearance.insertFootprint(port.store)
                 geometry.boxes += port.boxes
                 geometry.gables.append(port.roof)
                 civicPaving.append(port.paving)
+                streets.insert(port.paving.mask)
+            }
+            classicalBaths = ClassicalBaths.place(requests: geometry.classicalForums, supplies: classicalWaterSupplies,
+                scene: scene, site: site, streets: streets, clearance: waterfrontClearance)
+            for bath in classicalBaths {
+                classicalHomeClearance.insertFootprint(bath.outline)
+                geometry.buildings[ClassicalBaths.path, default: []].append(bath.model)
+                geometry.boxes.append(bath.pool)
+                geometry.boxes += bath.steps
+                civicPaving.append(bath.paving)
             }
         }
         do { try scene.rebuildClassicalPaving(civicPaving) }
@@ -1071,6 +1086,17 @@ final class Renderer: NSObject, MTKViewDelegate {
     func submittedHearthSmoke() -> [InstanceData] {
         guard submittedHearthPuffCount > 0 else { return [] }
         return Array(readInstances(smokeBatch).suffix(submittedHearthPuffCount))
+    }
+
+    func submittedBathSteam() -> [InstanceData] {
+        guard submittedBathPuffCount > 0 else { return [] }
+        let puffs = readInstances(smokeBatch).dropLast(submittedHearthPuffCount)
+        return Array(puffs.suffix(submittedBathPuffCount))
+    }
+
+    func submittedBathStoneAndWater(_ bath: ClassicalBaths.Bath) -> [InstanceData] {
+        let submitted = readInstances(boxBatch)
+        return ([bath.pool] + bath.steps).compactMap { item in submitted.first { $0.model == item.model } }
     }
 
     private func updateNeolithicPeople(time: Float) {
@@ -1691,7 +1717,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
     }
 
-    private func updateTraffic(time: Float, camera: Camera) {
+    private func updateTraffic(time: Float, camera: Camera, sunElevation: Float) {
         var cars: [InstanceData] = []
         var carts: [InstanceData] = []
         var spray: [InstanceData] = []
@@ -1865,6 +1891,10 @@ final class Renderer: NSObject, MTKViewDelegate {
                                           color: SIMD4(SIMD3(0.68, 0.68, 0.69), alpha)))
             }
         }
+        let bathSteam = ClassicalBaths.steam(classicalBaths, eye: camera.eye, time: time,
+                                             sun: sunElevation, rain: weatherIntensity)
+        submittedBathPuffCount = bathSteam.count
+        puffs += bathSteam
         let hearthSmoke = HearthEffects.smoke(hearthSources, eye: camera.eye, time: time, rain: weatherIntensity)
         submittedHearthPuffCount = hearthSmoke.count
         puffs.append(contentsOf: hearthSmoke)
@@ -3235,7 +3265,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         currentNight = light.night
         currentTwilight = light.twilight
 
-        updateTraffic(time: time, camera: cam)
+        updateTraffic(time: time, camera: cam, sunElevation: light.elevation)
         updateWeather(time: time, camera: cam)
 
         // Sky.

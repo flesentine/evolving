@@ -460,6 +460,17 @@ fragment float4 meshFragment(MeshVaryings in [[stage_in]],
         float2 uv = float2(in.uv.x, (in.uv.y + row) / 8.0);
         albedo = signAtlas.sample(signSampler, uv).rgb;
         surfaceRough = 0.72;
+    } else if (in.material > 23.5 && in.material < 24.5) {
+        // A lined bath pool has its own colour and a soft, shallow reflection.
+        float2 p = in.world.xz * 1000.0;
+        float time = u.cameraAndTime.w;
+        float2 ripple = float2(sin(p.x * 4.0 + p.y * 2.6 + time * 0.86),
+                               cos(p.y * 5.1 - p.x * 1.8 - time * 0.67));
+        n = normalize(n + float3(ripple.x, 0.0, ripple.y) * 0.018);
+        float3 view = normalize(u.cameraAndTime.xyz - in.world);
+        float fresnel = 0.06 + 0.26 * pow(1.0 - saturate(dot(n, view)), 4.0);
+        albedo = mix(in.color, skyRadiance(reflect(-view, n), u), fresnel);
+        surfaceRough = 0.22;
     } else if (in.material > 17.5 && in.material < 18.5) {
         // River surface: dark flowing water with sky reflection and ripples.
         float classValue = in.extra;
