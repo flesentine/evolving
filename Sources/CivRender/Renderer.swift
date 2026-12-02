@@ -332,6 +332,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var classicalApproaches: [ClassicalApproach.Link] = []
     private(set) var classicalWaterSupplies: [ClassicalAqueduct.Supply] = []
     private(set) var classicalPort: ClassicalWaterfront.Port?
+    private(set) var classicalPeople: [ClassicalPeople.Routine] = []
     private(set) var classicalMarket: [ClassicalMarket.Display] = []
     private(set) var classicalBaths: [ClassicalBaths.Bath] = []
     private var classicalRoadSegments: [RoadBuilder.Segment] = []
@@ -897,6 +898,10 @@ final class Renderer: NSObject, MTKViewDelegate {
             classicalReferenceStage = ClassicalReference.stage(&geometry, scene: scene, settlement: town, site: site)
             if let stage = classicalReferenceStage { classicalHomeClearance.insertFootprint(stage.footprint) }
         }
+        classicalPeople = ClassicalPeople.plan(displays: classicalMarket, port: classicalPort,
+            entrances: classicalEntrances, baths: classicalBaths, scene: scene,
+            seed: simulation.seed, occupied: classicalHomeClearance)
+        for worker in classicalPeople { classicalHomeClearance.insertFootprint(worker.clearance) }
         do {
             try scene.rebuildBronzeEnclosures(geometry, seed: simulation.seed, site: bronzeSite)
         } catch {
@@ -1086,6 +1091,12 @@ final class Renderer: NSObject, MTKViewDelegate {
         return readInstances(batch)
     }
 
+    func submittedClassicalPeople(_ part: ClassicalPeople.Part) -> [InstanceData] {
+        guard Era.at(reviewYear) == .classical, buildingAtlas != nil,
+              let batch = classicalPeopleBatches.first(where: { $0.0 == part })?.1 else { return [] }
+        return readInstances(batch)
+    }
+
     func submittedHarvest(_ part: NeolithicHarvest.Part) -> [InstanceData] {
         let era = Era.at(reviewYear)
         guard era == .neolithic || era == .bronze, buildingAtlas != nil,
@@ -1131,6 +1142,19 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
         }
         for (part, batch) in bronzePeopleBatches {
+            batch.update(instances[part.rawValue], device: context.device)
+        }
+    }
+
+    private func updateClassicalPeople(time: Float) {
+        var instances = Array(repeating: [InstanceData](), count: ClassicalPeople.Part.allCases.count)
+        for routine in classicalPeople {
+            ClassicalPeople.sample(routine, time: time, scene: scene) { part, model in
+                instances[part.rawValue].append(InstanceData(model: model, color: SIMD4(1, 1, 1, 0),
+                    material: SIMD4(9, 0, 0, 0)))
+            }
+        }
+        for (part, batch) in classicalPeopleBatches {
             batch.update(instances[part.rawValue], device: context.device)
         }
     }
@@ -2429,6 +2453,14 @@ final class Renderer: NSObject, MTKViewDelegate {
             return (part, InstanceBatch(mesh: mesh, device: context.device, capacity: 64))
         }
 
+    private lazy var classicalPeopleBatches: [(ClassicalPeople.Part, InstanceBatch)] =
+        ClassicalPeople.Part.allCases.compactMap { part in
+            guard let asset = try? CivMesh.load(named: part.path + ".civmesh"),
+                  let mesh = try? Mesh(device: context.device, vertices: asset.vertices, indices: asset.indices)
+            else { return nil }
+            return (part, InstanceBatch(mesh: mesh, device: context.device, capacity: 64))
+        }
+
     private lazy var personBatch: InstanceBatch = {
         InstanceBatch(mesh: scene.personBodyMesh, device: context.device, capacity: 1024)
     }()
@@ -2993,6 +3025,13 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
         }
 
+        if Era.at(reviewYear) == .classical {
+            for (_, batch) in classicalPeopleBatches where batch.count > 0 {
+                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                draw(batch.mesh, with: encoder, instances: batch.count)
+            }
+        }
+
         encoder.endEncoding()
     }
 
@@ -3032,6 +3071,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         switch Era.at(reviewYear) {
         case .neolithic: updateNeolithicPeople(time: time)
         case .bronze: updateBronzePeople(time: time)
+        case .classical: updateClassicalPeople(time: time)
         default: break
         }
         let light = solarLight()
@@ -3441,6 +3481,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
             if era == .bronze {
                 for (_, batch) in bronzePeopleBatches where batch.count > 0 {
+                    encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                    draw(batch.mesh, with: encoder, instances: batch.count)
+                }
+            }
+            if era == .classical {
+                for (_, batch) in classicalPeopleBatches where batch.count > 0 {
                     encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                     draw(batch.mesh, with: encoder, instances: batch.count)
                 }

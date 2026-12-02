@@ -1,0 +1,24 @@
+{
+  "animationTime" : 8.8624115,
+  "eye" : [
+    0.5948911,
+    0.005652966,
+    -0.3461805
+  ],
+  "fov" : 45,
+  "height" : 800,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "CLA-10 carrying",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    0.5967588,
+    0.003532966,
+    -0.33901727
+  ],
+  "width" : 1280,
+  "year" : 2750
+}

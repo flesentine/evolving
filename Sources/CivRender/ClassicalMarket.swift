@@ -18,6 +18,7 @@ enum ClassicalMarket: String, CaseIterable {
 
     struct Display {
         let location: Location
+        let town: Int32
         let facing: SIMD2<Float>
         let items: [Item]
     }
@@ -55,7 +56,7 @@ enum ClassicalMarket: String, CaseIterable {
                     !streets.intersectsFootprint(stall.outline) else { continue }
                 let pottery = onTable(.pottery, offset: -0.39, stall: stall, bounds: bounds[.pottery]!)
                 let balance = onTable(.balance, offset: 0.43, stall: stall, bounds: bounds[.balance]!)
-                result.append(Display(location: .shop, facing: facing, items: [stall, pottery, balance]))
+                result.append(Display(location: .shop, town: town.id, facing: facing, items: [stall, pottery, balance]))
                 reserved.insertFootprint(stall.outline)
                 fittedTowns.insert(town.id)
                 break
@@ -85,7 +86,7 @@ enum ClassicalMarket: String, CaseIterable {
                     break
                 }
             }
-            if !items.isEmpty { result.append(Display(location: .landing, facing: shore.outward, items: items)) }
+            if !items.isEmpty { result.append(Display(location: .landing, town: shore.town, facing: shore.outward, items: items)) }
         }
         return result
     }
