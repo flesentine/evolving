@@ -43,6 +43,7 @@ enum ClassicalHome: String, CaseIterable {
     }
 
     struct Entrance {
+        let form: ClassicalHome
         let walk: BronzeLayout.Walk
         let threshold: Float
         let step: InstanceData?
@@ -142,7 +143,7 @@ enum ClassicalHome: String, CaseIterable {
                     model.columns.3.y = high
                     let instance = InstanceData(model: model, color: SIMD4(1, 1, 1, 0),
                                                 material: SIMD4(9, 0, 0, 0))
-                    return (form, instance, bounds, Entrance(walk: approach, threshold: door, step: step), surface)
+                    return (form, instance, bounds, Entrance(form: form, walk: approach, threshold: door, step: step), surface)
                 }
             }
         }

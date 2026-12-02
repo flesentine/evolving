@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.08441191,
+    0.020016475,
+    0.27368858
+  ],
+  "fov" : 47,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "CLA-09 market shop",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 10,
+  "snow" : false,
+  "target" : [
+    0.08419334,
+    0.017038576,
+    0.267936
+  ],
+  "width" : 1440,
+  "year" : 2750
+}

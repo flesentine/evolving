@@ -198,7 +198,7 @@ enum BronzeTransitionCheck {
         guard civic.allSatisfy({ item in buildings.contains { exact(item, $0) } })
         else { throw Failure("A Classical civic landmark was displaced") }
         print("PASS exact Classical civic landmarks")
-        let currentHousing = Set(ClassicalHome.allCases.map(\.path) + [ClassicalForum.basilica, ClassicalBaths.path])
+        let currentHousing = Set(ClassicalHome.allCases.map(\.path) + ClassicalMarket.allCases.map(\.path) + [ClassicalForum.basilica, ClassicalBaths.path])
         let expected = baseline.buildings.keys.sorted().flatMap { path in
             baseline.buildings[path, default: []].compactMap { item -> Submitted? in
                 let footprint = RiverPlacement.transformed(RiverPlacement.authoredBounds(path), by: item.model)

@@ -332,6 +332,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var classicalApproaches: [ClassicalApproach.Link] = []
     private(set) var classicalWaterSupplies: [ClassicalAqueduct.Supply] = []
     private(set) var classicalPort: ClassicalWaterfront.Port?
+    private(set) var classicalMarket: [ClassicalMarket.Display] = []
     private(set) var classicalBaths: [ClassicalBaths.Bath] = []
     private var classicalRoadSegments: [RoadBuilder.Segment] = []
     private var classicalHomeClearance = FieldSurface.Mask()
@@ -801,6 +802,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         classicalWaterSupplies = []
         classicalPort = nil
         classicalBaths = []
+        classicalMarket = []
         if var site = classicalSite {
             ClassicalPaving.reserve(geometry, in: &site)
             classicalForums = ClassicalForum.place(in: &geometry, scene: scene, site: &site,
@@ -867,6 +869,14 @@ final class Renderer: NSObject, MTKViewDelegate {
                 geometry.boxes.append(bath.pool)
                 geometry.boxes += bath.steps
                 civicPaving.append(bath.paving)
+                waterfrontClearance.insertFootprint(bath.outline)
+                streets.insert(bath.paving.mask)
+            }
+            classicalMarket = ClassicalMarket.place(entrances: classicalEntrances, towns: livingSettlements,
+                port: classicalPort, scene: scene, site: site, streets: streets, occupied: waterfrontClearance)
+            for item in classicalMarket.flatMap(\.items) {
+                geometry.buildings[item.kind.path, default: []].append(item.instance)
+                if item.kind == .stall { classicalHomeClearance.insertFootprint(item.outline) }
             }
         }
         do { try scene.rebuildClassicalPaving(civicPaving) }

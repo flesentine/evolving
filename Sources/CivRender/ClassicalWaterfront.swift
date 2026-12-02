@@ -234,18 +234,10 @@ enum ClassicalWaterfront {
                     } else {
                         step = []
                     }
-                    let cargo = [Float(-1), 1].compactMap { flank -> InstanceData? in
-                        let p = apronCentre + side * (flank * 2.22 / metres) + dir * (1.13 / metres)
-                        let footprint = rect(p, shore: shore, halfWidth: 0.41 / metres, halfDepth: 0.40 / metres)
-                        guard !intersects(route.outline, footprint), !intersects(doorway.outline, footprint),
-                              let floor = ClassicalPaving.height(p, in: paved) else { return nil }
-                        return box(p, floor, floor + 0.58 / metres, width: 0.79, depth: 0.74,
-                                   heading: atan2(dir.x, dir.y), colour: wood * 0.88)
-                    }
                     let berth = BronzeLayout.Walk(a: survey.tip + dir * (2.1 / metres),
                                                 b: survey.tip + dir * (24 / metres))
                     return Port(survey: survey, berth: berth, route: route, doorway: doorway,
-                                store: store, apron: apron, boxes: quay.boxes + warehouse.boxes + step + cargo,
+                                store: store, apron: apron, boxes: quay.boxes + warehouse.boxes + step,
                                 roof: warehouse.roof, piles: quay.piles, paving: paving, deck: quay.mesh)
                 }
             }
