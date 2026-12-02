@@ -332,6 +332,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var classicalApproaches: [ClassicalApproach.Link] = []
     private(set) var classicalWaterSupplies: [ClassicalAqueduct.Supply] = []
     private(set) var classicalPort: ClassicalWaterfront.Port?
+    private(set) var classicalTraffic = ClassicalTraffic.Plan()
     private(set) var classicalPeople: [ClassicalPeople.Routine] = []
     private(set) var classicalMarket: [ClassicalMarket.Display] = []
     private(set) var classicalBaths: [ClassicalBaths.Bath] = []
@@ -804,6 +805,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         classicalPort = nil
         classicalBaths = []
         classicalMarket = []
+        var landingCart: ClassicalTraffic.Cart?
         if var site = classicalSite {
             ClassicalPaving.reserve(geometry, in: &site)
             classicalForums = ClassicalForum.place(in: &geometry, scene: scene, site: &site,
@@ -873,8 +875,25 @@ final class Renderer: NSObject, MTKViewDelegate {
                 waterfrontClearance.insertFootprint(bath.outline)
                 streets.insert(bath.paving.mask)
             }
+            var marketClearance = waterfrontClearance
+            if let port = classicalPort {
+                var trafficObstacles = waterfrontClearance
+                trafficObstacles.insert(site.solid)
+                landingCart = ClassicalTraffic.cart(at: port, scene: scene,
+                    surfaces: [streets, site.roads, port.deck.mask], fields: FieldSurface.Mask(mesh: scene.fieldMesh),
+                    reserved: trafficObstacles, seed: simulation.seed)
+                for area in landingCart?.swept ?? [] { marketClearance.insertFootprint(area) }
+            }
             classicalMarket = ClassicalMarket.place(entrances: classicalEntrances, towns: livingSettlements,
-                port: classicalPort, scene: scene, site: site, streets: streets, occupied: waterfrontClearance)
+                port: classicalPort, scene: scene, site: site, streets: streets, occupied: marketClearance)
+            if landingCart != nil {
+                let cargo = classicalMarket.first { $0.location == .landing }?.items ?? []
+                if !cargo.contains(where: { $0.kind == .amphora }) || !cargo.contains(where: { $0.kind == .basket }) {
+                    landingCart = nil
+                    classicalMarket = ClassicalMarket.place(entrances: classicalEntrances, towns: livingSettlements,
+                        port: classicalPort, scene: scene, site: site, streets: streets, occupied: waterfrontClearance)
+                }
+            }
             for item in classicalMarket.flatMap(\.items) {
                 geometry.buildings[item.kind.path, default: []].append(item.instance)
                 if item.kind == .stall { classicalHomeClearance.insertFootprint(item.outline) }
@@ -898,10 +917,26 @@ final class Renderer: NSObject, MTKViewDelegate {
             classicalReferenceStage = ClassicalReference.stage(&geometry, scene: scene, settlement: town, site: site)
             if let stage = classicalReferenceStage { classicalHomeClearance.insertFootprint(stage.footprint) }
         }
+        for area in landingCart?.swept ?? [] { classicalHomeClearance.insertFootprint(area) }
         classicalPeople = ClassicalPeople.plan(displays: classicalMarket, port: classicalPort,
             entrances: classicalEntrances, baths: classicalBaths, scene: scene,
             seed: simulation.seed, occupied: classicalHomeClearance)
         for worker in classicalPeople { classicalHomeClearance.insertFootprint(worker.clearance) }
+        classicalTraffic = ClassicalTraffic.Plan()
+        if let site = classicalSite {
+            var occupied = classicalHomeClearance
+            occupied.insert(site.solid)
+            for path in geometry.buildings.keys.sorted() {
+                let bounds = RiverPlacement.authoredBounds(path)
+                for instance in geometry.buildings[path, default: []] {
+                    occupied.insertFootprint(RiverPlacement.transformed(bounds, by: instance.model))
+                }
+            }
+            for item in classicalMarket.flatMap(\.items) { occupied.insertFootprint(item.outline) }
+            for entrance in classicalEntrances { occupied.insertFootprint(entrance.walk.outline) }
+            classicalTraffic = ClassicalTraffic.plan(towns: livingSettlements, cart: landingCart, scene: scene,
+                                                     seed: simulation.seed, occupied: occupied)
+        }
         do {
             try scene.rebuildBronzeEnclosures(geometry, seed: simulation.seed, site: bronzeSite)
         } catch {
@@ -1710,7 +1745,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                                         isCart: false,
                                         bridgeRoute: candidate.3))
             }
-        } else if era.rawValue >= Era.bronze.rawValue {
+        } else if era.rawValue >= Era.bronze.rawValue && era != .classical {
             var candidates: [(SIMD2<Float>, SIMD2<Float>, Float, RoadBridge.DrivePath?)] = []
             for (segmentID, segment) in segments.enumerated() {
                 guard segment.points.count >= 2,
@@ -1840,6 +1875,12 @@ final class Renderer: NSObject, MTKViewDelegate {
                     }
                 }
             }
+        }
+        if Era.at(reviewYear) == .classical {
+            let body = classicalTraffic.cart?.pose(at: time).map {
+                InstanceData(model: $0, color: SIMD4(1, 1, 1, 0))
+            }
+            classicalCartBatch?.update(body.map { [$0] } ?? [], device: context.device)
         }
         carBatch.update(cars, device: context.device)
         cartBatch.update(carts, device: context.device)
@@ -2153,10 +2194,16 @@ final class Renderer: NSObject, MTKViewDelegate {
         personArmBatch.update(arms, device: context.device)
 
         let era = Era.at(reviewYear)
-        if era == .neolithic || era == .bronze {
-            let placements = era == .neolithic
-                ? neolithicHerds.flatMap { $0.placements(at: time, in: scene) }
-                : bronzeHerds.flatMap { $0.placements(at: time, in: scene) }
+        if era == .neolithic || era == .bronze || era == .classical {
+            let placements: [NeolithicLivestock.Placement]
+            switch era {
+            case .neolithic: placements = neolithicHerds.flatMap { $0.placements(at: time, in: scene) }
+            case .bronze: placements = bronzeHerds.flatMap { $0.placements(at: time, in: scene) }
+            default:
+                let pasture = classicalTraffic.herds.map { $0.placement(at: time, in: scene) }
+                let ox = classicalTraffic.cart?.ox(at: time)
+                placements = pasture + (ox.map { [$0] } ?? [])
+            }
             let byPose = Dictionary(grouping: placements, by: { $0.pose.index })
             for (pose, batch) in livestockBatches {
                 batch.update(byPose[pose.index, default: []].map(\.instance), device: context.device)
@@ -2403,6 +2450,11 @@ final class Renderer: NSObject, MTKViewDelegate {
         InstanceBatch(mesh: scene.cartMesh, device: context.device, capacity: 128)
     }()
 
+    private lazy var classicalCartBatch: InstanceBatch? = {
+        guard let mesh = try? Mesh(device: context.device, vertices: Geometry.cart(withOx: false)) else { return nil }
+        return InstanceBatch(mesh: mesh, device: context.device, capacity: 1)
+    }()
+
     /// Pitched roofs for the pre-industrial eras.
     private lazy var archBatch: InstanceBatch = {
         InstanceBatch(mesh: scene.archMesh, device: context.device, capacity: 128)
@@ -2493,9 +2545,14 @@ final class Renderer: NSObject, MTKViewDelegate {
             return (pose, InstanceBatch(mesh: mesh, device: context.device, capacity: 64))
         }
 
+    func submittedClassicalCart() -> [InstanceData] {
+        guard Era.at(reviewYear) == .classical, let batch = classicalCartBatch else { return [] }
+        return readInstances(batch)
+    }
+
     func submittedLivestock(_ pose: NeolithicLivestock.Pose) -> [InstanceData] {
         let era = Era.at(reviewYear)
-        guard buildingAtlas != nil, era == .neolithic || era == .bronze,
+        guard buildingAtlas != nil, era == .neolithic || era == .bronze || era == .classical,
               let batch = livestockBatches.first(where: { $0.0 == pose })?.1 else { return [] }
         return readInstances(batch)
     }
@@ -3452,6 +3509,11 @@ final class Renderer: NSObject, MTKViewDelegate {
             draw(batch.mesh, with: encoder, instances: batch.count)
         }
 
+        if Era.at(reviewYear) == .classical, let batch = classicalCartBatch, batch.count > 0 {
+            encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+            draw(batch.mesh, with: encoder, instances: batch.count)
+        }
+
         if let buildingAtlas {
             encoder.setFragmentTexture(buildingAtlas, index: 2)
             encoder.setFragmentTexture(buildingNormal, index: 3)
@@ -3473,7 +3535,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                     draw(batch.mesh, with: encoder, instances: batch.count)
                 }
             }
-            if era == .neolithic || era == .bronze {
+            if era == .neolithic || era == .bronze || era == .classical {
                 for (_, batch) in livestockBatches where batch.count > 0 {
                     encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                     draw(batch.mesh, with: encoder, instances: batch.count)
