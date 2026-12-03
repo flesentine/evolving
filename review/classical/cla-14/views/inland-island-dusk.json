@@ -1,0 +1,24 @@
+{
+  "animationTime": 25,
+  "eye": [
+    1.0506559800000002,
+    0.86,
+    1.4437706399999999
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 17.76,
+  "precipitation": 0,
+  "provenance": "CLA-14 inland-island-dusk",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 10,
+  "snow": false,
+  "target": [
+    0.053449272400000004,
+    0.05,
+    0.024232843200000003
+  ],
+  "width": 1440,
+  "year": 2750
+}

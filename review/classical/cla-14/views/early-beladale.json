@@ -1,0 +1,24 @@
+{
+  "animationTime": 25,
+  "eye": [
+    0.14662465,
+    0.069975846,
+    0.0721638
+  ],
+  "fov": 49,
+  "height": 900,
+  "hour": 14.2,
+  "precipitation": 0,
+  "provenance": "CLA-14 early-beladale",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 8,
+  "snow": false,
+  "target": [
+    0.17013061,
+    0.025182854,
+    0.04757783
+  ],
+  "width": 1440,
+  "year": 2010
+}

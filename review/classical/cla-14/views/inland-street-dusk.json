@@ -1,0 +1,24 @@
+{
+  "animationTime": 25,
+  "eye": [
+    0.16180918,
+    0.030440684,
+    0.052085493
+  ],
+  "fov": 46,
+  "height": 900,
+  "hour": 17.76,
+  "precipitation": 0,
+  "provenance": "CLA-14 inland-street-dusk",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 10,
+  "snow": false,
+  "target": [
+    0.14065598,
+    0.016249305,
+    0.06377064
+  ],
+  "width": 1440,
+  "year": 2750
+}

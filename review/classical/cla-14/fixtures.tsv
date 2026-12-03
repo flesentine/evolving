@@ -1,0 +1,16 @@
+fixture	result	verification
+reference	PASS	Beladale
+houses	PASS	PASS year 3490
+forum	PASS	PASS year 3490
+gates	PASS	PASS Norimton
+aqueduct	PASS	PASS intake and basin
+waterfront	PASS	PASS Galebridge
+baths	PASS	PASS Belfell
+market-shop	PASS	PASS shop
+market-landing	PASS	PASS landing
+people-shop	PASS	PASS pottery
+people-landing	PASS	PASS carrying
+traffic	PASS	PASS cart,
+arena	PASS	PASS Norimton
+medieval	PASS	PASS Corewatch
+bronze	PASS	PASS Beladale
