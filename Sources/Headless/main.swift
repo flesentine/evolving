@@ -520,14 +520,16 @@ case "river":
                                      riverField: field)
     if simulation.era == .classical {
         do {
-            // Classical housing is fitted to submitted street and terrain
-            // meshes after the CPU builder returns its plot candidates.
+            // The renderer adds civic structures after the CPU builder
+            // returns. Read their actual draw buffers for placement checks.
             let renderer = try Renderer(context: MetalContext(), terrain: terrain,
                 colorPixelFormat: .bgra8Unorm_srgb, depthPixelFormat: .depth32Float)
             renderer.updateScene(simulation)
-            geometry.buildings = Dictionary(grouping: renderer.submittedBuildings(), by: \.path)
-                .mapValues { $0.map(\.instance) }
-        } catch { fail("Could not inspect submitted Classical buildings — \(error)") }
+            let piles = renderer.readSubmittedStaticInstances(into: &geometry)
+            print("submitted Classical primitives: \(geometry.boxes.count) boxes, \(geometry.cones.count) cones, "
+                + "\(geometry.arches.count) arches, \(geometry.gables.count) gables, "
+                + "\(piles) waterfront piles included in river footprint checks")
+        } catch { fail("Could not inspect submitted Classical structures — \(error)") }
     }
     let trees = CityBuilder.trees(terrain: placementTerrain,
                                   settlements: simulation.settlements,

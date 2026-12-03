@@ -51,6 +51,12 @@ Classical building counts and aggregate scene hashes differ in all 11 Classical 
 - [Paired command results](check-matrix.tsv)
 - [Per-seed hashes and placement differences](seed-results.tsv)
 
+## Submitted Classical structures
+
+Codex review found that the river diagnostic took authored building instances from the draw buffers but still used the preliminary town arrays for boxes, cones, arches, and gables. The diagnostic now reads those four shared Metal batches. This includes submitted aqueduct supports, gate masonry, bath steps, and waterfront structures. Sea-submerged landing piles remain in the river footprint check, which tests the canonical river mesh including coastal mouths.
+
+All 22 affected river checks passed for seeds 1–11 at years 2336 and 2750. Galebridge included all six submitted piles at both years. The primitive-count line is the only difference in those diagnostic outputs. [Submitted primitive counts](submitted-primitives.tsv)
+
 ## Targeted fixtures
 
 All 15 release fixtures passed, including roof and foundation support, forum and gate approaches, downhill supply, the port and bath, shop and dock props and work loops, cart clearance and suppression, the late arena, and both era transitions. [Fixture results](fixtures.tsv)

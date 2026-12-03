@@ -1122,6 +1122,20 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
     }
 
+    /// Replace the planning arrays with instances read from the draw buffers.
+    /// Waterfront piles can stand in the sea. Keep them in the box array so
+    /// the river footprint check still rejects a pile placed in a river mouth.
+    func readSubmittedStaticInstances(into geometry: inout CityBuilder.Geometry) -> Int {
+        geometry.buildings = Dictionary(grouping: submittedBuildings(), by: \.path)
+            .mapValues { $0.map(\.instance) }
+        geometry.boxes = readInstances(boxBatch)
+        geometry.cones = readInstances(coneBatch)
+        geometry.arches = readInstances(archBatch)
+        geometry.gables = readInstances(gableBatch)
+        let piles = classicalPort?.piles ?? []
+        return piles.filter { pile in geometry.boxes.contains { $0.model == pile.model } }.count
+    }
+
     func submittedPersonOrigins() -> [SIMD2<Float>] {
         readInstances(personBatch).map { NeolithicPeople.xz($0.model.columns.3) }
     }
