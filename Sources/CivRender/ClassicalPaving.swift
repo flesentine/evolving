@@ -29,10 +29,9 @@ enum ClassicalPaving {
     }
 
     static func drape(_ patches: [FieldSurface.GroundPatch], scene: WorldScene, streets: FieldSurface.Mask,
-                      reserved: FieldSurface.Mask = FieldSurface.Mask(), requireStreetLane: Bool = false) -> MeshData {
+                      reserved: FieldSurface.Mask = FieldSurface.Mask()) -> MeshData {
         let mesh = FieldSurface.drape(patches, scene: scene, roads: scene.activityRoads,
-                                     streets: streets, reserved: reserved, maximumSlope: 0.44, uvScale: 0.42,
-                                     requireStreetLane: requireStreetLane)
+                                     streets: streets, reserved: reserved, maximumSlope: 0.44, uvScale: 0.42)
         return MeshData(vertices: mesh.vertices, indices: mesh.indices)
     }
 
@@ -51,7 +50,9 @@ enum ClassicalPaving {
             return patch([a - join - side, b + join - side, b + join + side, a - join + side],
                          centre: a, across: across, colour: colour)
         }
-        return drape(patches, scene: scene, streets: FieldSurface.Mask(), reserved: reserved, requireStreetLane: true)
+        let mesh = FieldSurface.drapeStreetNetwork(patches, scene: scene, reserved: reserved,
+                                                 maximumSlope: 0.44, uvScale: 0.42)
+        return MeshData(vertices: mesh.vertices, indices: mesh.indices)
     }
 
     static func height(_ point: SIMD2<Float>, in masks: [FieldSurface.Mask]) -> Float? {
