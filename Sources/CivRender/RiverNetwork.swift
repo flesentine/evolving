@@ -1,17 +1,36 @@
+import Dispatch
 import Foundation
 import simd
 
 enum RiverChannel {
+    /// Evaluate independent height samples and write them in row-major order.
+    static func sampleHeights(size: Int, height: (Int, Int) -> Float) -> [Float] {
+        let blocks = max(1, min(size, ProcessInfo.processInfo.activeProcessorCount))
+        return Array(unsafeUninitializedCapacity: size * size) { buffer, initialized in
+            guard let start = buffer.baseAddress else { return }
+            withoutActuallyEscaping(height) { sample in
+                DispatchQueue.concurrentPerform(iterations: blocks) { block in
+                    // Each worker initializes a disjoint range. The synchronous
+                    // dispatch joins before the array becomes visible to readers.
+                    for row in (block * size / blocks)..<((block + 1) * size / blocks) {
+                        let rowStart = start.advanced(by: row * size)
+                        for column in 0..<size {
+                            rowStart.advanced(by: column).initialize(to: sample(column, row))
+                        }
+                    }
+                }
+            }
+            initialized = size * size
+        }
+    }
+
     static func carvedTerrain(_ terrain: Terrain, field: RiverChannel.Field,
                               supportRadius: Float = 0) -> Terrain {
         var carved = terrain
-        for j in 0..<carved.size {
-            for i in 0..<carved.size {
-                let index = carved.index(i, j)
-                carved.height[index] = RiverChannel.carvedHeight(terrain.height[index], field: field,
-                                                               x: carved.worldX(i), z: carved.worldZ(j),
-                                                               supportRadius: supportRadius)
-            }
+        carved.height = sampleHeights(size: terrain.size) { i, j in
+            let index = terrain.index(i, j)
+            return carvedHeight(terrain.height[index], field: field,
+                                x: terrain.worldX(i), z: terrain.worldZ(j), supportRadius: supportRadius)
         }
         return carved
     }
@@ -21,12 +40,9 @@ enum RiverChannel {
     /// again for the placement grid and coincident render vertices.
     static func supportedTerrain(_ terrain: Terrain, field: Field, radius: Float) -> Terrain {
         var result = terrain
-        for j in 0..<terrain.size {
-            for i in 0..<terrain.size {
-                let index = terrain.index(i, j)
-                result.height[index] = field.supportedHeight(terrain.height[index],
-                    at: SIMD2(terrain.worldX(i), terrain.worldZ(j)), supportRadius: radius)
-            }
+        result.height = sampleHeights(size: terrain.size) { i, j in
+            field.supportedHeight(terrain.height[terrain.index(i, j)],
+                at: SIMD2(terrain.worldX(i), terrain.worldZ(j)), supportRadius: radius)
         }
         return result
     }
@@ -346,14 +362,21 @@ enum RiverChannel {
             let x = Int(floor(p.x / bucketSize)), z = Int(floor(p.y / bucketSize))
             return (buckets[Field.key(x, z)] ?? []).map { triangles[$0] }
         }
-        func nearbyTriangles(_ triangle: [Vertex]) -> [[Vertex]] {
+        func nearbyTriangles(_ triangle: [Vertex], overlappingOnly: Bool = false) -> [[Vertex]] {
             let p = triangle.map { SIMD2($0.position.x, $0.position.z) }
             let low = p.reduce(SIMD2(repeating: .greatestFiniteMagnitude), simd_min)
             let high = p.reduce(SIMD2(repeating: -.greatestFiniteMagnitude), simd_max)
             var ids: Set<Int> = []
             for z in Int(floor(low.y / bucketSize))...Int(floor(high.y / bucketSize)) {
                 for x in Int(floor(low.x / bucketSize))...Int(floor(high.x / bucketSize)) {
-                    for id in buckets[Field.key(x, z)] ?? [] { ids.insert(id) }
+                    for id in buckets[Field.key(x, z)] ?? [] {
+                        if overlappingOnly {
+                            let bounds = carveIndex.records[id]
+                            guard low.x < bounds.high.x, high.x > bounds.low.x,
+                                  low.y < bounds.high.y, high.y > bounds.low.y else { continue }
+                        }
+                        ids.insert(id)
+                    }
                 }
             }
             return ids.sorted().map { triangles[$0] }

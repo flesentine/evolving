@@ -28,7 +28,7 @@ EVOLVING_DEV=1 EVOLVING_REVIEW_VIEW="$PWD/review/classical/cla-14/views/port-str
 
 ## Installed macOS build
 
-`./Scripts/verify.sh` ran the native build, world compatibility, archive transfer, saver and lifecycle checks, and all three era renders. `./Scripts/install.sh` installed the candidate. The installed saver and both bundled copies matched the built executable. The installed saver drew 39 frames in a 1.5-second launch smoke test. Player opened year 2010. Timeline passed its native navigation check. The initial run captured six saved scenes. The follow-up recaptured the Belfell street and Galebridge overhead views in the table.
+`./Scripts/verify.sh` ran the native build, world compatibility, archive transfer, saver and lifecycle checks, and all three era renders. `./Scripts/install.sh` installed the candidate. The installed saver and both bundled copies matched the built executable. The final installed saver drew 48 frames in a 1.5-second launch smoke test. Player opened year 2010. Timeline passed its native navigation check. All six screenshots in the table were captured again from the final installed build.
 
 | Timeline location | Installed screenshots |
 |---|---|
@@ -44,7 +44,7 @@ The renderer reuses intermediate cuts and builds independent groups of street pa
 
 ## Determinism and river geometry
 
-All 44 paired checks passed across seeds 1–11 at years 2750 and 3510 (88 CLI runs). Both versions repeated deterministically. All 44 candidate checks were repeated after the repair and compared with the 44 saved Bronze results. The per-seed report was byte-identical to the initial report. All 22 seed/year pairs kept the same settlement counts, submitted terrain hashes and river mesh hashes. There were zero static wet-footprint violations. The only changed river diagnostic was nearest static object clearance, which increased in nine Classical cases as footprints moved. The shared geometry comparison excludes that one numeric field and preserves both values in the per-seed report.
+All 44 paired checks passed across seeds 1–11 at years 2750 and 3510 (88 CLI runs). Both versions repeated deterministically. All 44 candidate checks were repeated on the final build and compared with the 44 saved Bronze results. The per-seed report was byte-identical to the initial report. All 22 seed/year pairs kept the same settlement counts, submitted terrain hashes and river mesh hashes. There were zero static wet-footprint violations. The only changed river diagnostic was nearest static object clearance, which increased in nine Classical cases as footprints moved. The shared geometry comparison excludes that one numeric field and preserves both values in the per-seed report.
 
 Classical building counts and aggregate scene hashes differ in all 11 Classical cases. The candidate replaces dense fallback buildings with smaller groups of individually fitted houses, paths and civic works. Medieval building counts and aggregate hashes match the baseline in this diagnostic. The continuity fixture independently checks the submitted retained wall pieces.
 
@@ -81,6 +81,24 @@ Replayed the same views on the same Mac with the repaired candidate first in eac
 
 The candidate showed its first frame sooner than in the initial runs. The repaired Belfell scene took 4.30 seconds from replay to renderer readiness, compared with 7.81 seconds in the initial candidate repeat. Against the matched Bronze run, first display still took 2.52 seconds longer in Belfell and 4.34 seconds longer in Galebridge. In a follow-up Belfell profile, the main thread spent 62 of 178 scene-build samples waiting in street generation and 37 in the aqueduct stage.
 
+## Final startup changes and geometry validation
+
+The startup profile put 236 of 265 renderer-initialization samples in bank construction. The final build uses the existing indexed water-triangle bounds to skip disjoint bank cutters, prepares independent bank face blocks in parallel, and appends their outputs in original face order. The terrain height grids also sample independent rows in parallel and retain row-major order. The terrain colour pass evaluates each coarse vertex once before interpolation. The final build also passed `civheadless determinism 2336 1` and `civheadless river SEED 2336` for seeds 1–11, with zero submitted static wet-footprint violations.
+
+In the fixed river views, the inland junction's banks, terrain, and flat passes were byte-identical. The coastal mouth's normal, terrain, flat, depth, and wire passes had identical pixels. Its banks-only isolation differed in 14 of 1,920,000 pixels by one 8-bit colour value. Eighteen of 21 final gallery PNGs match the paving repair byte for byte. The other three differ in at most 45 pixels per view, by at most three levels in an 8-bit colour channel.
+
+## Final native performance
+
+Measured actual Metal presentations on the same M3 Pro at 2560 × 1600, with the final candidate first in each pair. The two Classical scenes surpassed 30 fps. The port's 4.58% startup increase was within the 10% threshold, and the inland and Medieval startup checks improved. [Final measurements](final-performance.tsv)
+
+| View | Bronze first display | Classical first display | Bronze fps | Classical fps |
+|---|---:|---:|---:|---:|
+| Belfell, 60 s | 8.17 s | 6.00 s | 31.70 | 41.02 |
+| Galebridge, 60 s | 7.82 s | 8.18 s | 30.62 | 48.75 |
+| Corewatch, 4-second launch check | 5.93 s | 3.85 s | 30.31 | 29.92 |
+
+The Corewatch sample checks launch latency across the Medieval boundary. Its four-second display window is separate from the sustained Classical frame-rate tests.
+
 ## Release status
 
-The repaired build is installed for testing. Galebridge’s detached paving is fixed. The PR remains in draft while the startup regression is open. The existing trusted auto-merge eligibility excludes this branch because of the file count and Blender authoring scripts. Use the protected maintainer release path after startup is resolved, an exact-head clean review and required CI pass, and the release is verified from `main`.
+CLA-14 passes local acceptance. The final build is installed for testing, the Galebridge approach is connected, and the startup gate passed. The release uses the protected maintainer path because the change set includes Blender authoring scripts and exceeds the auto-merge file limit. Epic 6 closes after clean review and required CI on the exact head, followed by release verification from `main`.

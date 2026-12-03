@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import simd
 import Metal
@@ -238,22 +239,19 @@ final class WorldScene {
         // Compute each submitted height once. Normals follow neighbouring
         // mesh vertices; re-querying the continuous carve four more times per
         // vertex made complete global valley queries unnecessarily expensive.
-        var heights = [Float](repeating: 0, count: rn * rn)
-        for j in 0..<rn {
-            let z = -1 + Float(j) / Float(step) * cell
-            for i in 0..<rn {
-                let x = -1 + Float(i) / Float(step) * cell
-                if let coarseSupport, i % step == 0 && j % step == 0 {
-                    heights[j * rn + i] = coarseSupport.height[coarseSupport.index(i / step, j / step)]
-                    continue
-                }
-                let raw = t.interpolatedHeight(x: x, z: z)
-                heights[j * rn + i] = riverField.map {
-                    RiverChannel.carvedHeight(raw, field: $0, x: x, z: z,
-                                              supportRadius: RiverChannel.terrainSupportRadius(t, detail: step))
-                } ?? raw
+        let supportRadius = RiverChannel.terrainSupportRadius(t, detail: step)
+        let heights = RiverChannel.sampleHeights(size: rn) { i, j in
+            if let coarseSupport, i % step == 0 && j % step == 0 {
+                return coarseSupport.height[coarseSupport.index(i / step, j / step)]
             }
+            let x = -1 + Float(i) / Float(step) * cell
+            let z = -1 + Float(j) / Float(step) * cell
+            let raw = t.interpolatedHeight(x: x, z: z)
+            return riverField.map {
+                RiverChannel.carvedHeight(raw, field: $0, x: x, z: z, supportRadius: supportRadius)
+            } ?? raw
         }
+        let colours = (0..<(n * n)).map { coarseColour(t, i: $0 % n, j: $0 / n) }
         for rj in 0..<rn {
             let fj = Float(rj) / Float(step)
             let z = -1 + fj * cell
@@ -272,10 +270,10 @@ final class WorldScene {
                 let u = min(max(fi - Float(i0), 0), 1)
                 let v = min(max(fj - Float(j0), 0), 1)
 
-                let c00 = coarseColour(t, i: i0, j: j0)
-                let c10 = coarseColour(t, i: i0 + 1, j: j0)
-                let c01 = coarseColour(t, i: i0, j: j0 + 1)
-                let c11 = coarseColour(t, i: i0 + 1, j: j0 + 1)
+                let c00 = colours[t.index(i0, j0)]
+                let c10 = colours[t.index(i0 + 1, j0)]
+                let c01 = colours[t.index(i0, j0 + 1)]
+                let c11 = colours[t.index(i0 + 1, j0 + 1)]
 
                 let top = c00 + (c10 - c00) * u
                 let bottom = c01 + (c11 - c01) * u
@@ -477,45 +475,51 @@ final class WorldScene {
         // Trimming rows alone cannot exclude the other arms of an acute Y.
         // Clip the exact canonical footprint. Expanding triangle edge planes
         // erodes pointed inner banks, leaving millimetre-long corner gaps.
+        let faceCount = indices.count / 3
+        let blockCount = min(faceCount, ProcessInfo.processInfo.activeProcessorCount)
+        let lock = NSLock()
+        let sourceVertices = verts, sourceIndices = indices
+        var blocks = (0..<blockCount).map { _ in (vertices: [Vertex](), indices: [UInt32]()) }
+        DispatchQueue.concurrentPerform(iterations: blockCount) { block in
+            var clipped: [Vertex] = [], faces: [UInt32] = []
+            for face in (block * faceCount / blockCount)..<((block + 1) * faceCount / blockCount) {
+                let start = face * 3
+                let triangle = (0..<3).map { sourceVertices[Int(sourceIndices[start + $0])] }
+                // The source has both windings. Only the upward face adds coverage.
+                guard RiverPolygon.area(triangle) < -RiverPolygon.areaEpsilon else { continue }
+                var pieces = [triangle]
+                for water in field.nearbyTriangles(triangle, overlappingOnly: true) {
+                    pieces = pieces.flatMap { RiverPolygon.subtract($0, water) }
+                    if pieces.isEmpty { break }
+                }
+                pieces = RiverCoastalBanks.clip(pieces, near: triangle, terrain: field.originalTerrain)
+                for piece in pieces {
+                    RiverPolygon.append(piece, vertices: &clipped, indices: &faces)
+                }
+            }
+            for i in clipped.indices {
+                let p = clipped[i].position
+                let xz = SIMD2(p.x, p.z)
+                // Ground newly clipped toe vertices on the submitted terrain.
+                if clipped[i].uv.y >= 1 - 1e-6, let submitted = terrainVertices {
+                    clipped[i].position.y = renderedTerrainHeight(xz, terrain: t, vertices: submitted) + RiverChannel.seam
+                }
+                // Match water elevation where a cut creates a new shoreline.
+                if let shore = field.shorelineReference(at: xz),
+                   abs(shore.distance) <= Float(RiverPolygon.epsilon) {
+                    clipped[i].position.y = shore.water - 0.004 / RiverChannel.metresPerUnit // 4 mm submerged soil seam
+                }
+            }
+            lock.lock()
+            blocks[block] = (clipped, faces)
+            lock.unlock()
+        }
+        // Join blocks in original face order, independent of scheduling.
         var clippedVertices: [Vertex] = [], clippedIndices: [UInt32] = []
-        for i in stride(from: 0, to: indices.count, by: 3) {
-            let triangle = (0..<3).map { verts[Int(indices[i + $0])] }
-            // Existing banks have both windings. Clip and emit one upward
-            // winding here; duplicate reverse faces add no coverage.
-            guard RiverPolygon.area(triangle) < -RiverPolygon.areaEpsilon else { continue }
-            let centre = triangle.reduce(SIMD2<Float>.zero) {
-                $0 + SIMD2($1.position.x, $1.position.z)
-            } / 3
-            var pieces = [triangle]
-            for water in field.nearbyTriangles(triangle) where RiverPolygon.overlaps(triangle, water) {
-                pieces = pieces.flatMap { RiverPolygon.subtract($0, water) }
-                if pieces.isEmpty { break }
-            }
-            pieces = RiverCoastalBanks.clip(pieces,near:triangle,terrain:field.originalTerrain)
-            for piece in pieces {
-                RiverPolygon.append(piece, vertices: &clippedVertices, indices: &clippedIndices)
-            }
-        }
-        // Clipping creates new vertices along the outer toe. Interpolating the
-        // original edge height there does not reproduce the submitted terrain's
-        // triangle interpolation. Ground every tagged toe after clipping.
-        if let submitted = terrainVertices {
-            for i in clippedVertices.indices where clippedVertices[i].uv.y >= 1 - 1e-6 {
-                let p = clippedVertices[i].position
-                clippedVertices[i].position.y = renderedTerrainHeight(SIMD2(p.x, p.z), terrain: t, vertices: submitted) + RiverChannel.seam
-            }
-        }
-        // Clipping against another arm creates a new shoreline from a bank
-        // plane that may have a different grade. Its numerical boundary must
-        // use the actual water level, just like an original waterline row.
-        // This changes soil vertices only, within the existing 0.1 mm band;
-        // no water vertex, terrain height or shader offset is changed.
-        for i in clippedVertices.indices {
-            let p = clippedVertices[i].position
-            if let shore = field.shorelineReference(at:SIMD2(p.x,p.z)),
-               abs(shore.distance) <= Float(RiverPolygon.epsilon) {
-                clippedVertices[i].position.y = shore.water - 0.004 / RiverChannel.metresPerUnit // existing 4 mm submerged soil seam
-            }
+        for block in blocks {
+            let base = UInt32(clippedVertices.count)
+            clippedVertices.append(contentsOf: block.vertices)
+            clippedIndices.append(contentsOf: block.indices.map { base + $0 })
         }
         return (clippedVertices, clippedIndices)
     }
