@@ -325,6 +325,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var bronzeCourts: [SIMD2<Float>] = []
     private var neolithicHomesAtBronzeBoundary: (seed: UInt64, homes: [NeolithicInheritance.Home])?
     private var bronzeHomesAtClassicalBoundary: (seed: UInt64, homes: [BronzeInheritance.Home])?
+    private var gatesAtMedievalBoundary: (seed: UInt64, gates: [ClassicalFortification.Gate])?
+    private(set) var medievalClassicalFragment: ClassicalInheritance.Fragment?
     private(set) var classicalBronzeHomes: [BronzeInheritance.Home] = []
     private(set) var classicalForums: [ClassicalForum.Plaza] = []
     private(set) var classicalEntrances: [ClassicalHome.Entrance] = []
@@ -641,25 +643,41 @@ final class Renderer: NSObject, MTKViewDelegate {
 
     /// Rebuilds every derived mesh from the simulation. Called once per sim year.
     func updateScene(_ simulation: Simulation, refreshRoads: Bool = false) {
-        reviewSeed = simulation.seed; reviewYear = simulation.year
+        if simulation.era == .medieval, gatesAtMedievalBoundary?.seed != simulation.seed {
+            var boundary = Simulation(seed: simulation.seed, terrain: simulation.terrain)
+            boundary.advance(to: ClassicalInheritance.boundaryYear)
+            // Run the ordinary Classical placement through the gate stage.
+            // The caller immediately builds the target year on the same scene,
+            // so the boundary needs no extra terrain, pipelines, or frame.
+            buildScene(boundary, refreshRoads: true, recordingBoundary: true)
+            gatesAtMedievalBoundary = (simulation.seed, classicalGates)
+        }
+        buildScene(simulation, refreshRoads: refreshRoads, recordingBoundary: false)
+    }
+
+    private func buildScene(_ simulation: Simulation, refreshRoads: Bool, recordingBoundary: Bool) {
         livingSettlements = simulation.settlements.filter { $0.isAlive }
-        if let largest = simulation.largestSettlement() {
-            let target = SIMD3<Float>(largest.x, 0, largest.z)
-            let updatedPoint = hasFocus ? focusPoint + (target - focusPoint) * 0.25 : target
-            let updatedRadius = CityBuilder.cityRadius(largest.population)
-            if hasFocus, let time = lastCameraTime, (updatedPoint != focusPoint || updatedRadius != focusRadius) {
-                let prior = automaticFocus(at: time)
-                autoFocusTransition = (prior.point, prior.radius, time)
+        if !recordingBoundary {
+            reviewSeed = simulation.seed
+            reviewYear = simulation.year
+            if let largest = simulation.largestSettlement() {
+                let target = SIMD3<Float>(largest.x, 0, largest.z)
+                let updatedPoint = hasFocus ? focusPoint + (target - focusPoint) * 0.25 : target
+                let updatedRadius = CityBuilder.cityRadius(largest.population)
+                if hasFocus, let time = lastCameraTime, (updatedPoint != focusPoint || updatedRadius != focusRadius) {
+                    let prior = automaticFocus(at: time)
+                    autoFocusTransition = (prior.point, prior.radius, time)
+                }
+                focusPoint = updatedPoint
+                focusRadius = updatedRadius
+                hasFocus = true
+                updateCloseAzimuth()
+                squareAngle = clearAngle(radius: focusRadius * 2.30 + 0.012)
+            } else {
+                hasFocus = false
+                focusPoint = .zero
+                autoFocusTransition = nil
             }
-            focusPoint = updatedPoint
-            focusRadius = updatedRadius
-            hasFocus = true
-            updateCloseAzimuth()
-            squareAngle = clearAngle(radius: focusRadius * 2.30 + 0.012)
-        } else {
-            hasFocus = false
-            focusPoint = .zero
-            autoFocusTransition = nil
         }
 
         // Road trims and attachment choices depend on settlement populations,
@@ -731,14 +749,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                     bronzeHomesAtClassicalBoundary = (simulation.seed,
                         BronzeInheritance.boundaryHomes(for: simulation, in: scene, neolithicHomes: inheritedHomes))
                 }
-                for (batch, mesh) in [(roadPropBatch, scene.cubeMesh), (roadPropGableBatch, scene.gableMesh),
-                                      (crestBatch, scene.crestMesh), (townSignBatch, scene.signPlateMesh)] {
-                    let buffer = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
-                    let bounds = RiverPlacement.bounds(Array(UnsafeBufferPointer(start: buffer, count: mesh.vertexCount)))
-                    for item in readInstances(batch) {
-                        site.solid.insertFootprint(RiverPlacement.transformed(bounds, by: item.model))
-                    }
-                }
+                reserveRoadFurniture(in: &site)
                 classicalSite = site
             }
         }
@@ -757,6 +768,19 @@ final class Renderer: NSObject, MTKViewDelegate {
                 settlements: simulation.settlements, site: site)
         }
         classicalHomeClearance = BronzeInheritance.retain(classicalBronzeHomes, in: &geometry)
+        medievalClassicalFragment = nil
+        if simulation.era == .medieval, let cached = gatesAtMedievalBoundary {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                                                   treeOrigins: trees.conifers + trees.broadleaves)
+            reserveRoadFurniture(in: &site)
+            BronzeInheritance.reserveCivicWorks(geometry, in: &site)
+            medievalClassicalFragment = ClassicalInheritance.select(gates: cached.gates,
+                towns: livingSettlements, site: site)
+            if let fragment = medievalClassicalFragment {
+                classicalHomeClearance = ClassicalInheritance.retain(fragment, in: &geometry)
+            }
+        }
         neolithicReferenceStage = nil
         if showsNeolithicReference, simulation.seed == NeolithicReference.seed,
            simulation.year == NeolithicReference.year, let settlement = simulation.largestSettlement() {
@@ -816,6 +840,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             reserved.insert(civicPaving.mask)
             classicalGates = ClassicalFortification.place(towns: livingSettlements, segments: classicalRoadSegments,
                                                           scene: scene, site: site, reserved: reserved)
+            if recordingBoundary { return }
             geometry.boxes.append(contentsOf: classicalGates.flatMap(\.boxes))
             geometry.arches.append(contentsOf: classicalGates.map(\.arch))
             for gate in classicalGates {
@@ -1072,6 +1097,22 @@ final class Renderer: NSObject, MTKViewDelegate {
             neolithicHerdClearance = nil
             neolithicHerds = []
         }
+    }
+
+    private func reserveRoadFurniture(in site: inout BronzeLayout.Site) {
+        for (batch, mesh) in [(roadPropBatch, scene.cubeMesh), (roadPropGableBatch, scene.gableMesh),
+                              (crestBatch, scene.crestMesh), (townSignBatch, scene.signPlateMesh)] {
+            let buffer = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
+            let bounds = RiverPlacement.bounds(Array(UnsafeBufferPointer(start: buffer, count: mesh.vertexCount)))
+            for item in readInstances(batch) {
+                site.solid.insertFootprint(RiverPlacement.transformed(bounds, by: item.model))
+            }
+        }
+    }
+
+    func submittedClassicalFragment(_ fragment: ClassicalInheritance.Fragment) -> [InstanceData] {
+        let boxes = readInstances(boxBatch)
+        return fragment.pieces.compactMap { expected in boxes.first { $0.model == expected.model } }
     }
 
     func submittedBuildings() -> [(path: String, instance: InstanceData)] {
