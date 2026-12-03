@@ -142,10 +142,6 @@ enum ClassicalLayout: SettlementLayout {
                                              to: shore,
                                              roadClass: 1, width: cell * 0.6,
                                              terrain: terrain, chunks: 5)
-            landmarks.append(Landmark(kind: .dock,
-                                      center: shore,
-                                      facing: atan2(-hDir.x, -hDir.y),
-                                      scale: cell * 2.6))
         }
 
         plots.sort {
@@ -182,31 +178,6 @@ enum ClassicalLayout: SettlementLayout {
             }
         }
 
-        var aqueduct: [SIMD2<Float>]?
-        if population > 220 {
-            var source = SIMD2(s.x + radius * 2, s.z)
-            var high = -Float.greatestFiniteMagnitude
-            for k in 0..<24 {
-                let a = Float(k) / 24 * 2 * Float.pi
-                for step in 1...4 {
-                    let d = radius * (1.4 + Float(step) * 0.55)
-                    let p = SIMD2(s.x + cos(a) * d, s.z + sin(a) * d)
-                    let h = terrain.heightAt(x: p.x, z: p.y)
-                    if h > high { high = h; source = p }
-                }
-            }
-            if high > 0.02 {
-                var route: [SIMD2<Float>] = []
-                let start = SIMD2(s.x + cos(axis) * radius * 1.02,
-                                  s.z + sin(axis) * radius * 1.02)
-                for i in 0...5 {
-                    let t = Float(i) / 5
-                    route.append(start + (source - start) * t)
-                }
-                aqueduct = route
-            }
-        }
-
         return SettlementPlan(center: SIMD2(s.x, s.z),
                               axis: axis,
                               roads: harbourRoads,
@@ -216,7 +187,6 @@ enum ClassicalLayout: SettlementLayout {
                               half: half,
                               wall: wall,
                               landmarks: landmarks,
-                              aqueduct: aqueduct,
                               gates: [axis, axis + .pi, axis + .pi / 2, axis + 3 * .pi / 2])
     }
 

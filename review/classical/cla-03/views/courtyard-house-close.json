@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.13490994,
+    0.0357502,
+    0.025172241
+  ],
+  "fov" : 42,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "CLA-03 courtyard-house-close",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.12955351,
+    0.029350199,
+    0.037674587
+  ],
+  "width" : 1440,
+  "year" : 2010
+}

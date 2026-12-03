@@ -1,3 +1,5 @@
+import Dispatch
+import Foundation
 import simd
 
 /// Cultivated ground is cut from the submitted terrain triangles. Planar
@@ -17,8 +19,9 @@ enum FieldSurface {
             high = polygon.dropFirst().reduce(first) { simd_max($0, FieldSurface.xz($1)) }
         }
 
-        func overlaps(_ other: Bounds) -> Bool {
-            low.x < other.high.x && high.x > other.low.x && low.y < other.high.y && high.y > other.low.y
+        func overlaps(_ other: Bounds, margin: Float = 0) -> Bool {
+            low.x < other.high.x + margin && high.x + margin > other.low.x
+                && low.y < other.high.y + margin && high.y + margin > other.low.y
         }
     }
 
@@ -34,6 +37,10 @@ enum FieldSurface {
 
         var isEmpty: Bool { polygons.isEmpty }
 
+        mutating func insert(_ mask: Mask) {
+            for polygon in mask.polygons { insert(polygon) }
+        }
+
         init(mesh: Mesh?) {
             guard let mesh, let indexBuffer = mesh.indexBuffer else { return }
             let vertices = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
@@ -42,10 +49,16 @@ enum FieldSurface {
         }
 
         init(vertices: [Vertex], indices: [UInt32]) {
+            insert(vertices: vertices, indices: indices)
+        }
+
+        mutating func insert(vertices: [Vertex], indices: [UInt32]) {
             insertTriangles(count: indices.count) { vertices[Int(indices[$0])] }
         }
 
-        private mutating func insertTriangles(count: Int, vertexAt: (Int) -> Vertex) {
+        fileprivate var faceCount: Int { polygons.count }
+
+        fileprivate mutating func insertTriangles(count: Int, vertexAt: (Int) -> Vertex) {
             for i in stride(from: 0, to: count, by: 3) {
                 let a = vertexAt(i), b = vertexAt(i + 1), c = vertexAt(i + 2)
                 let ab = FieldSurface.xz(b) - FieldSurface.xz(a), ac = FieldSurface.xz(c) - FieldSurface.xz(a)
@@ -79,10 +92,29 @@ enum FieldSurface {
 
         func intersectsFootprint(_ points: [SIMD2<Float>]) -> Bool {
             let polygon = points.map(FieldSurface.projection)
-            return nearby(polygon).contains {
-                abs(RiverPolygon.area(RiverGeometryChecks.intersection(polygon, $0)))
-                    > RiverPolygon.areaEpsilon
+            return intersects(polygon)
+        }
+
+        fileprivate func intersects(_ polygon: [Vertex], excluding excluded: Range<Int> = 0..<0) -> Bool {
+            let box = Bounds(polygon)
+            for z in Self.bucket(box.low.y)...Self.bucket(box.high.y) {
+                for x in Self.bucket(box.low.x)...Self.bucket(box.high.x) {
+                    for id in buckets[SIMD2(x, z)] ?? [] where !excluded.contains(id) && bounds[id].overlaps(box) {
+                        if abs(RiverPolygon.area(RiverGeometryChecks.intersection(polygon, polygons[id])))
+                            > RiverPolygon.areaEpsilon { return true }
+                    }
+                }
             }
+            return false
+        }
+
+        func highestSurface(over points: [SIMD2<Float>]) -> Float? {
+            let footprint = points.map(FieldSurface.projection)
+            return nearby(footprint).compactMap { face -> Float? in
+                let overlap = RiverGeometryChecks.intersection(face, footprint)
+                guard abs(RiverPolygon.area(overlap)) > RiverPolygon.areaEpsilon else { return nil }
+                return overlap.map(\.position.y).max()
+            }.max()
         }
 
         func covers(_ point: SIMD2<Float>) -> Bool {
@@ -134,18 +166,43 @@ enum FieldSurface {
     }
 
     private static func cut(_ field: [Vertex], around obstacles: [[Vertex]]) -> [[Vertex]] {
-        var pieces = [field]
+        var pieces = [(polygon: field, box: Bounds(field))]
+        var next: [(polygon: [Vertex], box: Bounds)] = []
         for obstacle in obstacles {
             guard !pieces.isEmpty else { break }
             let box = Bounds(obstacle)
-            pieces = pieces.flatMap { piece in
-                guard box.overlaps(Bounds(piece)),
-                      abs(RiverPolygon.area(RiverGeometryChecks.intersection(piece, obstacle))) > RiverPolygon.areaEpsilon
-                else { return [piece] }
-                return RiverPolygon.subtract(piece, obstacle).filter { abs(RiverPolygon.area($0)) >= minFragmentArea }
+            let boundary = RiverPolygon.area(obstacle) >= 0 ? obstacle : Array(obstacle.reversed())
+            let points = boundary.map(RiverPolygon.point)
+            next.removeAll(keepingCapacity: true)
+            for piece in pieces {
+                guard box.overlaps(piece.box) else {
+                    next.append(piece)
+                    continue
+                }
+                // Subtraction uses the same inward clips as the overlap test.
+                // Retain those intermediate polygons for the outward cuts.
+                var inside = [piece.polygon]
+                for i in points.indices {
+                    let remainder = RiverPolygon.clip(inside[i], a: points[i],
+                        b: points[(i + 1) % points.count], inside: true)
+                    if remainder.isEmpty { break }
+                    inside.append(remainder)
+                }
+                guard inside.count == points.count + 1 else {
+                    next.append(piece)
+                    continue
+                }
+                for i in points.indices {
+                    let fragment = RiverPolygon.clip(inside[i], a: points[i],
+                        b: points[(i + 1) % points.count], inside: false)
+                    if abs(RiverPolygon.area(fragment)) >= minFragmentArea {
+                        next.append((fragment, Bounds(fragment)))
+                    }
+                }
             }
+            swap(&pieces, &next)
         }
-        return pieces
+        return pieces.map(\.polygon)
     }
 
     /// Clip uploaded ribbons around reserved pads without resampling or
@@ -199,6 +256,54 @@ enum FieldSurface {
         let across: SIMD2<Float>
     }
 
+    private static let streetJoinTolerance: Float = 0.03 / metres
+
+    static func drapeStreetNetwork(_ patches: [GroundPatch], scene: WorldScene, reserved: Mask,
+                                   maximumSlope: Float, uvScale: Float)
+        -> (vertices: [Vertex], indices: [UInt32]) {
+        let bounds = patches.map { Bounds($0.outline.map(projection)) }
+        var remaining = Array(repeating: true, count: patches.count)
+        var groups: [[Int]] = []
+        for first in patches.indices where remaining[first] {
+            var group = [first]
+            remaining[first] = false
+            var next = 0
+            while next < group.count {
+                let box = bounds[group[next]]
+                next += 1
+                for i in bounds.indices where remaining[i] && box.overlaps(bounds[i], margin: streetJoinTolerance) {
+                    remaining[i] = false
+                    group.append(i)
+                }
+            }
+            groups.append(group.sorted())
+        }
+
+        // Only overlapping proposals can cut one another. Process those in
+        // their original order and assemble independent groups in input order.
+        let roads = scene.activityRoads
+        let lock = NSLock()
+        var meshes = groups.map { _ in (vertices: [Vertex](), indices: [UInt32]()) }
+        DispatchQueue.concurrentPerform(iterations: groups.count) { i in
+            let mesh = drapePatches(groups[i].map { patches[$0] }, scene: scene, roads: roads,
+                streets: Mask(), reserved: reserved, maximumSlope: maximumSlope,
+                uvScale: uvScale, requireStreetLane: true)
+            let connected = connectedStreetFaces(mesh.indices, vertices: mesh.vertices,
+                                                 sections: mesh.sections, roads: roads)
+            lock.lock()
+            meshes[i] = (mesh.vertices, connected)
+            lock.unlock()
+        }
+        var vertices: [Vertex] = []
+        var indices: [UInt32] = []
+        for mesh in meshes {
+            let base = UInt32(vertices.count)
+            vertices.append(contentsOf: mesh.vertices)
+            indices.append(contentsOf: mesh.indices.map { base + $0 })
+        }
+        return (vertices, indices)
+    }
+
     /// Preserve each parcel's placement and crop rotation. Chamfer the
     /// corners and turn furrows across the fall line on inclined ground.
     static func build(_ plots: [InstanceData], scene: WorldScene, roads: Mask, streets: Mask)
@@ -220,13 +325,23 @@ enum FieldSurface {
 
     /// Clip proposed ground patches against the submitted terrain triangles.
     /// Resolve overlap in input order so surfaces cannot fight for depth.
-    static func drape(_ patches: [GroundPatch], scene: WorldScene, roads: Mask, streets: Mask)
+    static func drape(_ patches: [GroundPatch], scene: WorldScene, roads: Mask, streets: Mask,
+                      reserved: Mask = Mask(), maximumSlope: Float = 0.72, uvScale: Float = 1)
         -> (vertices: [Vertex], indices: [UInt32]) {
+        let mesh = drapePatches(patches, scene: scene, roads: roads, streets: streets, reserved: reserved,
+                                maximumSlope: maximumSlope, uvScale: uvScale, requireStreetLane: false)
+        return (mesh.vertices, mesh.indices)
+    }
+
+    private static func drapePatches(_ patches: [GroundPatch], scene: WorldScene, roads: Mask, streets: Mask,
+                                     reserved: Mask, maximumSlope: Float, uvScale: Float, requireStreetLane: Bool)
+        -> (vertices: [Vertex], indices: [UInt32], sections: [Range<Int>]) {
         let grid = (scene.terrain.size - 1) * 2 + 1
         let spacing = scene.terrain.cellSize / 2
         let ground = scene.terrainMesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
         var vertices: [Vertex] = []
         var indices: [UInt32] = []
+        var sections: [Range<Int>] = []
         var occupied = Mask()
 
         func cell(_ x: Float) -> Int { min(max(Int(floor((x + 1) / spacing)), 0), grid - 2) }
@@ -236,11 +351,15 @@ enum FieldSurface {
             let water = scene.riverField.nearbyTriangles(parcel).filter {
                 RiverPolygon.area($0) < 0 && RiverPolygon.overlaps(parcel, $0)
             }
-            let pieces = cut(parcel, around: water + roads.nearby(parcel) + streets.nearby(parcel) + occupied.nearby(parcel))
+            let obstacles = water + roads.nearby(parcel) + streets.nearby(parcel)
+                + reserved.nearby(parcel) + occupied.nearby(parcel)
+            let pieces = cut(parcel, around: obstacles)
             let centre = patch.centre
             let across = patch.across
             let along = SIMD2(-across.y, across.x)
             let colour = patch.colour
+            let firstIndex = indices.count
+            var footprint: [[Vertex]] = []
 
             for piece in pieces {
                 let box = Bounds(piece)
@@ -254,7 +373,7 @@ enum FieldSurface {
                                                     facet[2].position - facet[0].position)
                             // Stop at steep escarpments rather than planting
                             // crops on cuts that cannot be worked.
-                            guard normal.y > 0, simd_length(SIMD2(normal.x, normal.z)) <= normal.y * 0.72 else { continue }
+                            guard normal.y > 0, simd_length(SIMD2(normal.x, normal.z)) <= normal.y * maximumSlope else { continue }
                             let intersection = RiverGeometryChecks.intersection(facet, piece)
                             guard intersection.count >= 3 else { continue }
                             var patch = dryGround(intersection)
@@ -265,7 +384,7 @@ enum FieldSurface {
                             for var vertex in patch {
                                 let local = (xz(vertex) - centre) * metres
                                 vertex.position.y += cropLift
-                                vertex.uv = SIMD2(simd_dot(local, across), simd_dot(local, along))
+                                vertex.uv = SIMD2(simd_dot(local, across), simd_dot(local, along)) * uvScale
                                 vertex.color = colour
                                 vertices.append(vertex)
                             }
@@ -278,9 +397,99 @@ enum FieldSurface {
                         }
                     }
                 }
-                if vertices.count > first { occupied.insert(piece) }
+                if vertices.count > first { footprint.append(piece) }
+            }
+            if requireStreetLane {
+                let street = Array(indices[firstIndex...])
+                indices.removeSubrange(firstIndex...)
+                let usable = usableStreetSections(street, vertices: vertices, patch: patch)
+                for section in usable {
+                    let start = indices.count
+                    indices.append(contentsOf: section)
+                    sections.append(start..<indices.count)
+                    occupied.insert(vertices: vertices, indices: section)
+                }
+            } else {
+                for piece in footprint { occupied.insert(piece) }
             }
         }
-        return (vertices, indices)
+        return (vertices, indices, sections)
+    }
+
+    /// Clipping can leave isolated pieces between an arterial and the slope it crosses.
+    /// Keep connected sections that include the proposed lane and room to walk beside it.
+    private static func usableStreetSections(_ indices: [UInt32], vertices: [Vertex], patch: GroundPatch)
+        -> [[UInt32]] {
+        let weld: Float = 0.002 / metres
+        let faces = stride(from: 0, to: indices.count, by: 3).map { Array(indices[$0..<($0 + 3)]) }
+        var byPoint: [SIMD2<Int32>: [Int]] = [:]
+        let keys = faces.enumerated().map { face, indices in
+            indices.map { index -> SIMD2<Int32> in
+                let point = xz(vertices[Int(index)]) / weld
+                let key = SIMD2(Int32(point.x.rounded()), Int32(point.y.rounded()))
+                byPoint[key, default: []].append(face)
+                return key
+            }
+        }
+        var visited = Array(repeating: false, count: faces.count)
+        var usable: [[UInt32]] = []
+        for start in faces.indices where !visited[start] {
+            var section = [start]
+            visited[start] = true
+            var next = 0
+            var minCross = Float.infinity
+            var maxCross = -Float.infinity
+            var area: Double = 0
+            while next < section.count {
+                let face = section[next]
+                next += 1
+                let triangle = faces[face].map { vertices[Int($0)] }
+                for vertex in triangle {
+                    let across = simd_dot(xz(vertex) - patch.centre, patch.across)
+                    minCross = min(minCross, across)
+                    maxCross = max(maxCross, across)
+                }
+                area += abs(RiverPolygon.area(triangle))
+                for key in keys[face] {
+                    for neighbour in byPoint.removeValue(forKey: key) ?? [] where !visited[neighbour] {
+                        visited[neighbour] = true
+                        section.append(neighbour)
+                    }
+                }
+            }
+            if minCross <= -0.18 / metres, maxCross >= 0.18 / metres,
+               area >= 1.15 / Double(metres * metres) {
+                usable.append(section.sorted().flatMap { faces[$0] })
+            }
+        }
+        return usable
+    }
+
+    private static func connectedStreetFaces(_ indices: [UInt32], vertices: [Vertex],
+                                             sections: [Range<Int>], roads: Mask) -> [UInt32] {
+        let r = streetJoinTolerance
+        let independentSpan: Float = 15 / metres
+        var network = Mask()
+        var faceRanges: [Range<Int>] = []
+        for section in sections {
+            let first = network.faceCount
+            network.insertTriangles(count: section.count) { vertices[Int(indices[section.lowerBound + $0])] }
+            faceRanges.append(first..<network.faceCount)
+        }
+        return sections.enumerated().flatMap { id, section -> ArraySlice<UInt32> in
+            let corners = indices[section].map { vertices[Int($0)] }
+            let box = Bounds(corners)
+            // Short, detached pieces are remnants of clipped lanes. Keep a
+            // short cul-de-sac when its submitted end still meets pavement.
+            if simd_length(box.high - box.low) >= independentSpan { return indices[section] }
+            let joined = corners.contains { vertex in
+                let p = xz(vertex)
+                let probe = [p + SIMD2(-r, -r), p + SIMD2(r, -r),
+                             p + SIMD2(r, r), p + SIMD2(-r, r)].map(projection)
+                return network.intersects(probe, excluding: faceRanges[id])
+                    || roads.intersects(probe)
+            }
+            return joined ? indices[section] : []
+        }
     }
 }

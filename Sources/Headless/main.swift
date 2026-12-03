@@ -32,7 +32,7 @@ func usage() -> Never {
       civheadless map <out.png> [seed]
       civheadless sim <out.png> [year] [hour] [seed] [cameraTime]
       civheadless rivermaterialcheck <directory>
-      civheadless riverreview <view.json> <directory> [all]
+      civheadless riverreview <view.json> <directory> [all] [--classical-reference]
       civheadless cameracheck <directory>
       civheadless cameraautocheck <directory> <seed> <year> [--render]
       civheadless bridgecheck <directory> <seed> <year>
@@ -41,6 +41,18 @@ func usage() -> Never {
       civheadless farmfixtures
       civheadless townhistorycheck <seed> <town-id>
       civheadless worldupgradecheck
+      civheadless classicalforumcheck <directory>
+      civheadless classicalgatecheck <directory>
+      civheadless classicalaqueductcheck <directory>
+      civheadless classicalwaterfrontcheck <directory> <seed> <year>
+      civheadless classicaltransitioncheck <directory> <seed>
+      civheadless classicalarenacheck <directory> <seed> <year>
+      civheadless classicaltrafficcheck <directory> <seed> <year>
+      civheadless classicalpeoplecheck <directory> <seed> <year> <shop|landing>
+      civheadless classicalmarketcheck <directory> <seed> <year> <shop|landing>
+      civheadless classicalbathcheck <directory> <seed> <year>
+      civheadless classicalhousecheck <directory>
+      civheadless classicalreference <Beladale-view.json> <directory>
       civheadless neolithicreference <directory>
       civheadless neolithichouses <directory>
       civheadless neolithicstone <directory>
@@ -322,6 +334,89 @@ case "neolithichouses":
         try NeolithicHouseCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
     } catch { fail("NEO-03 house check failed — \(error)") }
 
+case "classicaltransitioncheck":
+    guard arguments.count == 4, let seed = UInt64(arguments[3]) else { usage() }
+    do {
+        try ClassicalTransitionCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                         seed: seed)
+    } catch { fail("CLA-13 transition check failed — \(error.localizedDescription)") }
+
+case "classicalarenacheck":
+    guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]) else { usage() }
+    do {
+        try ClassicalArenaCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                    seed: seed, year: year)
+    } catch { fail("CLA-12 arena check failed — \(error.localizedDescription)") }
+
+case "classicaltrafficcheck":
+    guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]) else { usage() }
+    do {
+        try ClassicalTrafficCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                      seed: seed, year: year)
+    } catch { fail("CLA-11 traffic check failed — \(error.localizedDescription)") }
+
+case "classicalpeoplecheck":
+    guard arguments.count == 6, let seed = UInt64(arguments[3]), let year = Float(arguments[4]),
+          ["shop", "landing"].contains(arguments[5]) else { usage() }
+    do {
+        try ClassicalPeopleCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                    seed: seed, year: year, landing: arguments[5] == "landing")
+    } catch { fail("CLA-10 people check failed — \(error.localizedDescription)") }
+
+case "classicalmarketcheck":
+    guard arguments.count == 6, let seed = UInt64(arguments[3]), let year = Float(arguments[4]),
+          ["shop", "landing"].contains(arguments[5]) else { usage() }
+    do {
+        try ClassicalMarketCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                    seed: seed, year: year, landing: arguments[5] == "landing")
+    } catch { fail("CLA-09 market check failed — \(error.localizedDescription)") }
+
+case "classicalbathcheck":
+    guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]) else { usage() }
+    do {
+        try ClassicalBathCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                  seed: seed, year: year)
+    } catch { fail("CLA-08 bath check failed — \(error.localizedDescription)") }
+
+case "classicalwaterfrontcheck":
+    guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]) else { usage() }
+    do {
+        try ClassicalWaterfrontCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                        seed: seed, year: year)
+    } catch { fail("CLA-07 waterfront check failed — \(error.localizedDescription)") }
+
+case "classicalaqueductcheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try ClassicalAqueductCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("CLA-06 aqueduct check failed — \(error.localizedDescription)") }
+
+case "classicalgatecheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try ClassicalGateCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("CLA-05 gate check failed — \(error.localizedDescription)") }
+
+case "classicalforumcheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try ClassicalForumCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("CLA-04 forum check failed — \(error.localizedDescription)") }
+
+case "classicalhousecheck":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try ClassicalHouseCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("CLA-03 house check failed — \(error.localizedDescription)") }
+
+case "classicalreference":
+    guard arguments.count == 4 else { usage() }
+    do {
+        let continuity = try RiverReviewView.read(URL(fileURLWithPath: arguments[2]))
+        try ClassicalReferenceCheck.run(continuity: continuity,
+            directory: URL(fileURLWithPath: arguments[3], isDirectory: true))
+    } catch { fail("CLA-01 reference failed — \(error.localizedDescription)") }
+
 case "neolithicreference":
     guard arguments.count == 3 else { usage() }
     do {
@@ -417,12 +512,25 @@ case "river":
     // that can leave diagnostic houses above the displayed carved surface.
     let placementTerrain = RiverChannel.supportedTerrain(RiverChannel.carvedTerrain(terrain,field:field),
         field:field,radius:RiverChannel.terrainSupportRadius(terrain,detail:2))
-    let geometry = CityBuilder.build(settlements: simulation.settlements,
+    var geometry = CityBuilder.build(settlements: simulation.settlements,
                                      era: simulation.era,
                                      year: simulation.year,
                                      terrain: placementTerrain,
                                      seed: seed,
                                      riverField: field)
+    if simulation.era == .classical {
+        do {
+            // The renderer adds civic structures after the CPU builder
+            // returns. Read their actual draw buffers for placement checks.
+            let renderer = try Renderer(context: MetalContext(), terrain: terrain,
+                colorPixelFormat: .bgra8Unorm_srgb, depthPixelFormat: .depth32Float)
+            renderer.updateScene(simulation)
+            let piles = renderer.readSubmittedStaticInstances(into: &geometry)
+            print("submitted Classical primitives: \(geometry.boxes.count) boxes, \(geometry.cones.count) cones, "
+                + "\(geometry.arches.count) arches, \(geometry.gables.count) gables, "
+                + "\(piles) waterfront piles included in river footprint checks")
+        } catch { fail("Could not inspect submitted Classical structures — \(error)") }
+    }
     let trees = CityBuilder.trees(terrain: placementTerrain,
                                   settlements: simulation.settlements,
                                   seed: seed,
@@ -575,19 +683,10 @@ case "plan":
                      plan.plots.count, plan.roads.count,
                      plan.water?.count ?? 0, plan.wall?.count ?? 0,
                      districts as NSString))
-        if !plan.landmarks.isEmpty || plan.aqueduct != nil {
-            let kinds = plan.landmarks.map { "\($0.kind)" }.joined(separator: ",")
-            print("      landmarks [\(kinds)] aqueduct \(plan.aqueduct?.count ?? 0)")
-            for landmark in plan.landmarks {
-                print(String(format: "        %@ at %+.3f,%+.3f scale %.4f",
-                             "\(landmark.kind)" as NSString,
-                             landmark.center.x, landmark.center.y, landmark.scale))
-            }
-            if let aqueduct = plan.aqueduct {
-                for p in aqueduct.prefix(2) {
-                    print(String(format: "        aqueduct %+.3f,%+.3f", p.x, p.y))
-                }
-            }
+        for landmark in plan.landmarks {
+            print(String(format: "      %@ at %+.3f,%+.3f scale %.4f",
+                         "\(landmark.kind)" as NSString,
+                         landmark.center.x, landmark.center.y, landmark.scale))
         }
         if let water = plan.water, let first = water.first, let last = water.last {
             print(String(format: "      water %+.3f,%+.3f -> %+.3f,%+.3f",
@@ -855,7 +954,9 @@ case "riverreview":
     do {
         let record = try RiverReviewView.read(URL(fileURLWithPath: arguments[2]))
         try RiverReview.replay(record, directory: URL(fileURLWithPath: arguments[3]),
-                               allPasses: arguments.count >= 5 && arguments[4] == "all", includeIDs: !arguments.contains("--no-ids"))
+                               allPasses: arguments.count >= 5 && arguments[4] == "all",
+                               includeIDs: !arguments.contains("--no-ids"),
+                               classicalReference: arguments.contains("--classical-reference"))
     } catch { fail("riverreview failed — \(error)") }
 
 case "cameracheck":

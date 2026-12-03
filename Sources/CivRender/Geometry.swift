@@ -184,7 +184,7 @@ enum Geometry {
     }
 
     /// A farm cart with two spoked wheels, a plank bed and shafts.
-    static func cart() -> [Vertex] {
+    static func cart(withOx: Bool = true) -> [Vertex] {
         var v: [Vertex] = []
         let wood = SIMD3<Float>(0.44, 0.31, 0.19)
         let darkWood = SIMD3<Float>(0.30, 0.21, 0.13)
@@ -198,7 +198,8 @@ enum Geometry {
         box(SIMD3(0.62, 0.16, 0.05), at: SIMD3(0, 0.55, 0.46), rgb: wood * 0.9, into: &v)
 
         // Wheels, axes along X.
-        for wheelZ in [-0.28, 0.28] as [Float] {
+        let axles: [Float] = withOx ? [-0.28, 0.28] : [0]
+        for wheelZ in axles {
             for side in [Float(-1), Float(1)] {
                 let wheel = cylinder(radius: 0.20, height: 0.055, segments: 9,
                                      rgb: SIMD3(0.24, 0.17, 0.10))
@@ -206,6 +207,22 @@ enum Geometry {
                     * rotationZ(.pi / 2)
                 v.append(contentsOf: transformed(wheel, m))
             }
+        }
+
+        if !withOx {
+            box(SIMD3(0.42, 0.21, 0.31), at: SIMD3(-0.01, 0.60, -0.20),
+                rgb: darkWood * 0.81, into: &v)
+            for z: Float in [-0.05, 0.26] {
+                box(SIMD3(0.64, 0.045, 0.035), at: SIMD3(0, 0.692, z),
+                    rgb: darkWood, into: &v)
+            }
+            for side: Float in [-1, 1] {
+                box(SIMD3(0.046, 0.042, 0.78), at: SIMD3(side * 0.17, 0.51, 0.84),
+                    rgb: darkWood, into: &v)
+            }
+            box(SIMD3(0.56, 0.07, 0.09), at: SIMD3(0, 0.59, 1.22),
+                rgb: darkWood, into: &v)
+            return v
         }
 
         // Shafts reaching forward to the ox.

@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    -0.121313296,
+    0.036460444,
+    0.08081978
+  ],
+  "fov" : 48,
+  "height" : 900,
+  "hour" : 14.1,
+  "precipitation" : 0,
+  "provenance" : "CLA-13 wall at Corewatch",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    -0.12555596,
+    0.027948087,
+    0.09637612
+  ],
+  "width" : 1440,
+  "year" : 3499
+}

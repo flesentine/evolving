@@ -253,14 +253,12 @@ struct SettlementPlan {
     var half: Int = 0
     /// Closed wall polygon, if the town is walled.
     var wall: [SIMD2<Float>]?
-    /// Canal, aqueduct or river link.
+    /// Canal or river link.
     var water: [SIMD2<Float>]?
     /// Rail line, once a town has one.
     var rail: [SIMD2<Float>]?
     /// One-off structures with dedicated meshes.
     var landmarks: [Landmark] = []
-    /// Roman aqueduct, from a high water source to the town.
-    var aqueduct: [SIMD2<Float>]?
     /// Angles of the gates, aligned with the roads that cross the wall.
     var gates: [Float] = []
 

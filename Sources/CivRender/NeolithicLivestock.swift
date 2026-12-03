@@ -58,6 +58,10 @@ enum NeolithicLivestock {
         // planted hooves contact the ground in a walking pose.
         return mesh.vertices.map(\.position).filter { $0.y <= 0.006 && seen.insert($0).inserted }
     }
+    static func soleVertices(_ pose: Pose) -> [SIMD3<Float>] {
+        supportingHooves[pose.index]
+    }
+
     private static let metres = RiverGraph.metresPerUnit
     // The cycle integrates walking speed and holds distance during feeding.
     static func gait(_ species: Species, at time: Float) -> (pose: Pose, distance: Float) {

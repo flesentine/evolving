@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.16935678,
+    0.030265102,
+    0.074864775
+  ],
+  "fov" : 41,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "CLA-01 Beladale close-angle",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.15745105,
+    0.026915103,
+    0.077618614
+  ],
+  "width" : 1440,
+  "year" : 2010
+}

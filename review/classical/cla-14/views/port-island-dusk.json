@@ -1,0 +1,24 @@
+{
+  "animationTime": 17.745918,
+  "eye": [
+    1.50891707,
+    0.86,
+    1.04048646
+  ],
+  "fov": 52,
+  "height": 800,
+  "hour": 17.76,
+  "precipitation": 0,
+  "provenance": "CLA-14 port-island-dusk",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    0.22758848660000003,
+    0.05,
+    -0.12901514520000001
+  ],
+  "width": 1280,
+  "year": 2750
+}

@@ -103,7 +103,6 @@ enum RiverPlacement {
         // street geometry and retain their crossing treatment.
         let box = bounds(Geometry.cube()), cone = bounds(Geometry.cone()), gable = bounds(Geometry.gable()), arch = bounds(Geometry.arch())
         geometry.boxes = geometry.boxes.filter { dry($0,bounds:box,field:field) }
-        geometry.aqueductBoxes = geometry.aqueductBoxes.filter { dry($0,bounds:box,field:field) }
         geometry.cones = geometry.cones.filter { dry($0,bounds:cone,field:field) }
         geometry.gables = geometry.gables.filter { dry($0,bounds:gable,field:field) }
         geometry.arches = geometry.arches.filter { dry($0,bounds:arch,field:field) }

@@ -65,9 +65,6 @@ enum BronzeInheritance {
                 site.solid.insertFootprint(RiverPlacement.transformed(bounds, by: instance.model))
             }
         }
-        for instance in geometry.aqueductBoxes {
-            site.solid.insertFootprint(RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: instance.model))
-        }
         let arch = RiverPlacement.bounds(Geometry.arch())
         for instance in geometry.arches {
             site.solid.insertFootprint(RiverPlacement.transformed(arch, by: instance.model))
@@ -80,6 +77,13 @@ enum BronzeInheritance {
         var mask = FieldSurface.Mask()
         guard !homes.isEmpty else { return mask }
         for home in homes { mask.insertFootprint(home.clearance) }
+        clear(mask, from: &geometry)
+        for home in homes { geometry.buildings[home.path, default: []].append(home.instance) }
+        return mask
+    }
+
+    /// Remove only instances whose authored footprint intersects the reservation.
+    static func clear(_ mask: FieldSurface.Mask, from geometry: inout CityBuilder.Geometry) {
         func clear(_ item: InstanceData, bounds: [SIMD2<Float>]) -> Bool {
             !mask.intersectsFootprint(RiverPlacement.transformed(bounds, by: item.model))
         }
@@ -96,7 +100,5 @@ enum BronzeInheritance {
         geometry.cones = geometry.cones.filter { clear($0, bounds: cones) }
         geometry.gables = geometry.gables.filter { clear($0, bounds: gables) }
         geometry.arches = geometry.arches.filter { clear($0, bounds: arches) }
-        for home in homes { geometry.buildings[home.path, default: []].append(home.instance) }
-        return mask
     }
 }

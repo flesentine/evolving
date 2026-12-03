@@ -117,6 +117,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var yardIdentityBuffer: MTLBuffer?
     private var enclosureIdentityBuffer: MTLBuffer?
     private var streetIdentityBuffer: MTLBuffer?
+    private lazy var landingIdentityBuffer = Renderer.makeIdentityBuffer(device: context.device, material: 0)
     private var fieldIdentityBuffer: MTLBuffer?
     private var cerealIdentityBuffer: MTLBuffer?
     private var railIdentityBuffer: MTLBuffer?
@@ -154,6 +155,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     var referenceAnimationTime: Float?
     var showsNeolithicReference = false
     private(set) var neolithicReferenceStage: NeolithicReference.Stage?
+    var showsClassicalReference = false
+    private(set) var classicalReferenceStage: ClassicalReference.Stage?
     var snowOverride: Bool?
 
     /// `auto` cycles the shots; the others pin one framing.
@@ -322,7 +325,20 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var bronzeCourts: [SIMD2<Float>] = []
     private var neolithicHomesAtBronzeBoundary: (seed: UInt64, homes: [NeolithicInheritance.Home])?
     private var bronzeHomesAtClassicalBoundary: (seed: UInt64, homes: [BronzeInheritance.Home])?
+    private var gatesAtMedievalBoundary: (seed: UInt64, gates: [ClassicalFortification.Gate])?
+    private(set) var medievalClassicalFragment: ClassicalInheritance.Fragment?
     private(set) var classicalBronzeHomes: [BronzeInheritance.Home] = []
+    private(set) var classicalForums: [ClassicalForum.Plaza] = []
+    private(set) var classicalEntrances: [ClassicalHome.Entrance] = []
+    private(set) var classicalGates: [ClassicalFortification.Gate] = []
+    private(set) var classicalApproaches: [ClassicalApproach.Link] = []
+    private(set) var classicalWaterSupplies: [ClassicalAqueduct.Supply] = []
+    private(set) var classicalPort: ClassicalWaterfront.Port?
+    private(set) var classicalTraffic = ClassicalTraffic.Plan()
+    private(set) var classicalPeople: [ClassicalPeople.Routine] = []
+    private(set) var classicalMarket: [ClassicalMarket.Display] = []
+    private(set) var classicalBaths: [ClassicalBaths.Bath] = []
+    private var classicalRoadSegments: [RoadBuilder.Segment] = []
     private var classicalHomeClearance = FieldSurface.Mask()
     private(set) var neolithicBarrow: NeolithicBarrow.Placement?
     private(set) var neolithicHerds: [NeolithicHerds.Herd] = []
@@ -331,6 +347,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var hearthSources: [HearthEffects.Source] = []
     private(set) var submittedHearthLights: [SIMD4<Float>] = []
     private var submittedHearthPuffCount = 0
+    private var submittedBathPuffCount = 0
     private var carPaths: [CarPath] = []
     private var boatPaths: [BoatPath] = []
     private var railPoints: [SIMD2<Float>] = []
@@ -626,25 +643,41 @@ final class Renderer: NSObject, MTKViewDelegate {
 
     /// Rebuilds every derived mesh from the simulation. Called once per sim year.
     func updateScene(_ simulation: Simulation, refreshRoads: Bool = false) {
-        reviewSeed = simulation.seed; reviewYear = simulation.year
+        if simulation.era == .medieval, gatesAtMedievalBoundary?.seed != simulation.seed {
+            var boundary = Simulation(seed: simulation.seed, terrain: simulation.terrain)
+            boundary.advance(to: ClassicalInheritance.boundaryYear)
+            // Run the ordinary Classical placement through the gate stage.
+            // The caller immediately builds the target year on the same scene,
+            // so the boundary needs no extra terrain, pipelines, or frame.
+            buildScene(boundary, refreshRoads: true, recordingBoundary: true)
+            gatesAtMedievalBoundary = (simulation.seed, classicalGates)
+        }
+        buildScene(simulation, refreshRoads: refreshRoads, recordingBoundary: false)
+    }
+
+    private func buildScene(_ simulation: Simulation, refreshRoads: Bool, recordingBoundary: Bool) {
         livingSettlements = simulation.settlements.filter { $0.isAlive }
-        if let largest = simulation.largestSettlement() {
-            let target = SIMD3<Float>(largest.x, 0, largest.z)
-            let updatedPoint = hasFocus ? focusPoint + (target - focusPoint) * 0.25 : target
-            let updatedRadius = CityBuilder.cityRadius(largest.population)
-            if hasFocus, let time = lastCameraTime, (updatedPoint != focusPoint || updatedRadius != focusRadius) {
-                let prior = automaticFocus(at: time)
-                autoFocusTransition = (prior.point, prior.radius, time)
+        if !recordingBoundary {
+            reviewSeed = simulation.seed
+            reviewYear = simulation.year
+            if let largest = simulation.largestSettlement() {
+                let target = SIMD3<Float>(largest.x, 0, largest.z)
+                let updatedPoint = hasFocus ? focusPoint + (target - focusPoint) * 0.25 : target
+                let updatedRadius = CityBuilder.cityRadius(largest.population)
+                if hasFocus, let time = lastCameraTime, (updatedPoint != focusPoint || updatedRadius != focusRadius) {
+                    let prior = automaticFocus(at: time)
+                    autoFocusTransition = (prior.point, prior.radius, time)
+                }
+                focusPoint = updatedPoint
+                focusRadius = updatedRadius
+                hasFocus = true
+                updateCloseAzimuth()
+                squareAngle = clearAngle(radius: focusRadius * 2.30 + 0.012)
+            } else {
+                hasFocus = false
+                focusPoint = .zero
+                autoFocusTransition = nil
             }
-            focusPoint = updatedPoint
-            focusRadius = updatedRadius
-            hasFocus = true
-            updateCloseAzimuth()
-            squareAngle = clearAngle(radius: focusRadius * 2.30 + 0.012)
-        } else {
-            hasFocus = false
-            focusPoint = .zero
-            autoFocusTransition = nil
         }
 
         // Road trims and attachment choices depend on settlement populations,
@@ -656,6 +689,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             lastRoadEra = simulation.era
             lastRoadInputs = roadInputs
             let segments = RoadBuilder.segments(for: simulation, terrain: scene.terrain)
+            classicalRoadSegments = simulation.era == .classical ? segments : []
             let style = Renderer.roadStyle(for: simulation.era)
             do {
                 try scene.rebuildRoads(segments, color: style.color,
@@ -715,14 +749,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                     bronzeHomesAtClassicalBoundary = (simulation.seed,
                         BronzeInheritance.boundaryHomes(for: simulation, in: scene, neolithicHomes: inheritedHomes))
                 }
-                for (batch, mesh) in [(roadPropBatch, scene.cubeMesh), (roadPropGableBatch, scene.gableMesh),
-                                      (crestBatch, scene.crestMesh), (townSignBatch, scene.signPlateMesh)] {
-                    let buffer = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
-                    let bounds = RiverPlacement.bounds(Array(UnsafeBufferPointer(start: buffer, count: mesh.vertexCount)))
-                    for item in readInstances(batch) {
-                        site.solid.insertFootprint(RiverPlacement.transformed(bounds, by: item.model))
-                    }
-                }
+                reserveRoadFurniture(in: &site)
                 classicalSite = site
             }
         }
@@ -741,14 +768,25 @@ final class Renderer: NSObject, MTKViewDelegate {
                 settlements: simulation.settlements, site: site)
         }
         classicalHomeClearance = BronzeInheritance.retain(classicalBronzeHomes, in: &geometry)
+        medievalClassicalFragment = nil
+        if simulation.era == .medieval, let cached = gatesAtMedievalBoundary {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                                                   treeOrigins: trees.conifers + trees.broadleaves)
+            reserveRoadFurniture(in: &site)
+            BronzeInheritance.reserveCivicWorks(geometry, in: &site)
+            medievalClassicalFragment = ClassicalInheritance.select(gates: cached.gates,
+                towns: livingSettlements, site: site)
+            if let fragment = medievalClassicalFragment {
+                classicalHomeClearance = ClassicalInheritance.retain(fragment, in: &geometry)
+            }
+        }
         neolithicReferenceStage = nil
         if showsNeolithicReference, simulation.seed == NeolithicReference.seed,
            simulation.year == NeolithicReference.year, let settlement = simulation.largestSettlement() {
             neolithicReferenceStage = NeolithicReference.stage(&geometry, scene: scene, settlement: settlement)
         }
         coneBatch.update(geometry.cones, device: context.device)
-        gableBatch.update(geometry.gables, device: context.device)
-        archBatch.update(geometry.arches, device: context.device)
         smokeEmitters = geometry.smoke
         streetGrids = geometry.streets
 
@@ -758,7 +796,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         do {
             try scene.rebuildStreets(geometry.streetLines,
                                      color: streetStyle.color * 0.58,
-                                     surface: RoadSurface.forStreet(simulation.era), clearance: classicalHomeClearance)
+                                     surface: RoadSurface.forStreet(simulation.era), clearance: classicalHomeClearance,
+                                     classical: classical)
         } catch {
             NSLog("Evolving: street mesh failed — \(error)")
         }
@@ -775,12 +814,173 @@ final class Renderer: NSObject, MTKViewDelegate {
         bronzeWalks = geometry.bronzeLayout.walks.mapValues { routes in
             routes.filter { $0.samples().allSatisfy(groundPaths.covers) }
         }
-        boxBatch.update(geometry.boxes, device: context.device)
         do {
             try scene.rebuildFields(geometry.fields, recordFootprint: simulation.era == .neolithic)
         } catch {
             NSLog("Evolving: field mesh failed — \(error)")
         }
+        var civicPaving = ClassicalPaving.MeshData()
+        var approachPaving = ClassicalPaving.MeshData()
+        classicalForums = []
+        classicalEntrances = []
+        classicalGates = []
+        classicalApproaches = []
+        classicalWaterSupplies = []
+        classicalPort = nil
+        classicalBaths = []
+        classicalMarket = []
+        var landingCart: ClassicalTraffic.Cart?
+        if var site = classicalSite {
+            ClassicalPaving.reserve(geometry, in: &site)
+            classicalForums = ClassicalForum.place(in: &geometry, scene: scene, site: &site,
+                                                    clearance: classicalHomeClearance, paving: &civicPaving)
+            classicalEntrances = ClassicalHome.place(in: &geometry, scene: scene, site: &site,
+                                                      clearance: &classicalHomeClearance, paving: &civicPaving)
+            var reserved = classicalHomeClearance
+            reserved.insert(civicPaving.mask)
+            classicalGates = ClassicalFortification.place(towns: livingSettlements, segments: classicalRoadSegments,
+                                                          scene: scene, site: site, reserved: reserved)
+            if recordingBoundary { return }
+            geometry.boxes.append(contentsOf: classicalGates.flatMap(\.boxes))
+            geometry.arches.append(contentsOf: classicalGates.map(\.arch))
+            for gate in classicalGates {
+                for support in gate.foundations {
+                    classicalHomeClearance.insertFootprint(
+                        RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: support.model))
+                }
+            }
+            let approach = ClassicalApproach.place(gates: classicalGates, towns: livingSettlements,
+                scene: scene, site: site, civic: civicPaving.mask, reserved: classicalHomeClearance)
+            classicalApproaches = approach.links
+            approachPaving = approach.paving
+            var streets = scene.activityStreets
+            streets.insert(civicPaving.mask)
+            streets.insert(approachPaving.mask)
+            classicalWaterSupplies = ClassicalAqueduct.place(towns: livingSettlements, scene: scene,
+                site: site, streets: streets, reserved: classicalHomeClearance)
+            let waterworks = classicalWaterSupplies.flatMap(\.boxes)
+            for instance in waterworks {
+                classicalHomeClearance.insertFootprint(
+                    RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: instance.model))
+            }
+            geometry.boxes += waterworks
+            geometry.arches += classicalWaterSupplies.flatMap(\.arches)
+            var waterfrontClearance = classicalHomeClearance
+            for supply in classicalWaterSupplies {
+                for vertex in stride(from: 0, to: supply.channel.count, by: 3) {
+                    let triangle = supply.channel[vertex..<(vertex + 3)].map {
+                        SIMD2($0.position.x, $0.position.z)
+                    }
+                    waterfrontClearance.insertFootprint(triangle)
+                }
+            }
+            classicalPort = ClassicalWaterfront.place(towns: livingSettlements, scene: scene,
+                site: site, streets: streets, clearance: waterfrontClearance)
+            if let port = classicalPort {
+                classicalHomeClearance.insertFootprint(port.store)
+                for box in port.boxes {
+                    let footprint = RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: box.model)
+                    classicalHomeClearance.insertFootprint(footprint)
+                    waterfrontClearance.insertFootprint(footprint)
+                }
+                waterfrontClearance.insertFootprint(port.store)
+                geometry.boxes += port.boxes
+                geometry.gables.append(port.roof)
+                civicPaving.append(port.paving)
+                streets.insert(port.paving.mask)
+            }
+            classicalBaths = ClassicalBaths.place(requests: geometry.classicalForums, supplies: classicalWaterSupplies,
+                scene: scene, site: site, streets: streets, clearance: waterfrontClearance)
+            for bath in classicalBaths {
+                classicalHomeClearance.insertFootprint(bath.outline)
+                geometry.buildings[ClassicalBaths.path, default: []].append(bath.model)
+                geometry.boxes.append(bath.pool)
+                geometry.boxes += bath.steps
+                civicPaving.append(bath.paving)
+                waterfrontClearance.insertFootprint(bath.outline)
+                streets.insert(bath.paving.mask)
+            }
+            var marketClearance = waterfrontClearance
+            if let port = classicalPort {
+                var trafficObstacles = waterfrontClearance
+                trafficObstacles.insert(site.solid)
+                landingCart = ClassicalTraffic.cart(at: port, scene: scene,
+                    surfaces: [streets, site.roads, port.deck.mask], fields: FieldSurface.Mask(mesh: scene.fieldMesh),
+                    reserved: trafficObstacles, seed: simulation.seed)
+                for area in landingCart?.swept ?? [] { marketClearance.insertFootprint(area) }
+            }
+            classicalMarket = ClassicalMarket.place(entrances: classicalEntrances, towns: livingSettlements,
+                port: classicalPort, scene: scene, site: site, streets: streets, occupied: marketClearance)
+            if landingCart != nil {
+                let cargo = classicalMarket.first { $0.location == .landing }?.items ?? []
+                if !cargo.contains(where: { $0.kind == .amphora }) || !cargo.contains(where: { $0.kind == .basket }) {
+                    landingCart = nil
+                    classicalMarket = ClassicalMarket.place(entrances: classicalEntrances, towns: livingSettlements,
+                        port: classicalPort, scene: scene, site: site, streets: streets, occupied: waterfrontClearance)
+                }
+            }
+            for item in classicalMarket.flatMap(\.items) {
+                geometry.buildings[item.kind.path, default: []].append(item.instance)
+                if item.kind == .stall { classicalHomeClearance.insertFootprint(item.outline) }
+            }
+        }
+        do { try scene.rebuildClassicalPaving(civicPaving) }
+        catch { NSLog("Evolving: Classical paving failed — \(error)") }
+        do { try scene.rebuildClassicalApproaches(approachPaving) }
+        catch { NSLog("Evolving: Classical approach paving failed — \(error)") }
+        do { try scene.rebuildClassicalAqueducts(classicalWaterSupplies) }
+        catch { NSLog("Evolving: Classical aqueducts failed — \(error)") }
+        do { try scene.rebuildClassicalLanding(classicalPort) }
+        catch { NSLog("Evolving: Classical landing failed — \(error)") }
+        boxBatch.update(geometry.boxes, device: context.device)
+        gableBatch.update(geometry.gables, device: context.device)
+        archBatch.update(geometry.arches, device: context.device)
+        classicalReferenceStage = nil
+        if showsClassicalReference, simulation.seed == ClassicalReference.seed,
+           simulation.year == ClassicalReference.year, let site = classicalSite,
+           let town = livingSettlements.first(where: { $0.name == ClassicalReference.town }) {
+            classicalReferenceStage = ClassicalReference.stage(&geometry, scene: scene, settlement: town, site: site)
+            if let stage = classicalReferenceStage { classicalHomeClearance.insertFootprint(stage.footprint) }
+        }
+        for area in landingCart?.swept ?? [] { classicalHomeClearance.insertFootprint(area) }
+        classicalPeople = ClassicalPeople.plan(displays: classicalMarket, port: classicalPort,
+            entrances: classicalEntrances, baths: classicalBaths, scene: scene,
+            seed: simulation.seed, occupied: classicalHomeClearance)
+        for worker in classicalPeople { classicalHomeClearance.insertFootprint(worker.clearance) }
+        classicalTraffic = ClassicalTraffic.Plan()
+        var arena: ClassicalAmphitheatre.Plan?
+        if let site = classicalSite {
+            var occupied = classicalHomeClearance
+            occupied.insert(site.solid)
+            for path in geometry.buildings.keys.sorted() {
+                let bounds = RiverPlacement.authoredBounds(path)
+                for instance in geometry.buildings[path, default: []] {
+                    occupied.insertFootprint(RiverPlacement.transformed(bounds, by: instance.model))
+                }
+            }
+            for item in classicalMarket.flatMap(\.items) { occupied.insertFootprint(item.outline) }
+            for entrance in classicalEntrances { occupied.insertFootprint(entrance.walk.outline) }
+            if simulation.year >= 3200 && simulation.year < 3500 {
+                var arenaSite = site
+                ClassicalPaving.reserve(geometry, in: &arenaSite)
+                for piece in landingCart?.swept ?? [] { occupied.insertFootprint(piece) }
+                arena = ClassicalAmphitheatre.place(year: simulation.year, seed: simulation.seed,
+                    towns: geometry.classicalForums, lines: geometry.streetLines, scene: scene,
+                    site: arenaSite, occupied: occupied)
+                if let arena {
+                    occupied.insertFootprint(arena.outline)
+                    classicalHomeClearance.insertFootprint(arena.outline)
+                    for entrance in arena.entrances {
+                        occupied.insertFootprint(entrance.outline)
+                        classicalHomeClearance.insertFootprint(entrance.outline)
+                    }
+                }
+            }
+            classicalTraffic = ClassicalTraffic.plan(towns: livingSettlements, cart: landingCart, scene: scene,
+                                                     seed: simulation.seed, occupied: occupied)
+        }
+        do { try scene.rebuildClassicalArena(arena) }
+        catch { NSLog("Evolving: Classical arena mesh failed — \(error)") }
         do {
             try scene.rebuildBronzeEnclosures(geometry, seed: simulation.seed, site: bronzeSite)
         } catch {
@@ -899,11 +1099,41 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
     }
 
+    private func reserveRoadFurniture(in site: inout BronzeLayout.Site) {
+        for (batch, mesh) in [(roadPropBatch, scene.cubeMesh), (roadPropGableBatch, scene.gableMesh),
+                              (crestBatch, scene.crestMesh), (townSignBatch, scene.signPlateMesh)] {
+            let buffer = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
+            let bounds = RiverPlacement.bounds(Array(UnsafeBufferPointer(start: buffer, count: mesh.vertexCount)))
+            for item in readInstances(batch) {
+                site.solid.insertFootprint(RiverPlacement.transformed(bounds, by: item.model))
+            }
+        }
+    }
+
+    func submittedClassicalFragment(_ fragment: ClassicalInheritance.Fragment) -> [InstanceData] {
+        let boxes = readInstances(boxBatch)
+        return fragment.pieces.compactMap { expected in boxes.first { $0.model == expected.model } }
+    }
+
     func submittedBuildings() -> [(path: String, instance: InstanceData)] {
         guard buildingAtlas != nil else { return [] }
         return buildingBatches.flatMap { entry in
             readInstances(entry.batch).map { (entry.path, $0) }
         }
+    }
+
+    /// Replace the planning arrays with instances read from the draw buffers.
+    /// Waterfront piles can stand in the sea. Keep them in the box array so
+    /// the river footprint check still rejects a pile placed in a river mouth.
+    func readSubmittedStaticInstances(into geometry: inout CityBuilder.Geometry) -> Int {
+        geometry.buildings = Dictionary(grouping: submittedBuildings(), by: \.path)
+            .mapValues { $0.map(\.instance) }
+        geometry.boxes = readInstances(boxBatch)
+        geometry.cones = readInstances(coneBatch)
+        geometry.arches = readInstances(archBatch)
+        geometry.gables = readInstances(gableBatch)
+        let piles = classicalPort?.piles ?? []
+        return piles.filter { pile in geometry.boxes.contains { $0.model == pile.model } }.count
     }
 
     func submittedPersonOrigins() -> [SIMD2<Float>] {
@@ -916,6 +1146,24 @@ final class Renderer: NSObject, MTKViewDelegate {
             .flatMap { batch, bounds in
                 readInstances(batch).map { RiverPlacement.transformed(bounds, by: $0.model) }
             }
+    }
+
+    func submittedGate(_ gate: ClassicalFortification.Gate) -> (boxes: [InstanceData], arch: InstanceData?) {
+        let boxes = readInstances(boxBatch)
+        let supports = gate.boxes.compactMap { expected in boxes.first { $0.model == expected.model } }
+        return (supports, readInstances(archBatch).first { $0.model == gate.arch.model })
+    }
+
+    func submittedWaterworks(_ supply: ClassicalAqueduct.Supply) -> (boxes: [InstanceData], arches: [InstanceData]) {
+        let boxes = readInstances(boxBatch), arches = readInstances(archBatch)
+        return (supply.boxes.compactMap { expected in boxes.first { $0.model == expected.model } },
+                supply.arches.compactMap { expected in arches.first { $0.model == expected.model } })
+    }
+
+    func submittedWaterfront(_ port: ClassicalWaterfront.Port) -> (boxes: [InstanceData], roof: InstanceData?) {
+        let boxes = readInstances(boxBatch)
+        return (port.boxes.compactMap { expected in boxes.first { $0.model == expected.model } },
+                readInstances(gableBatch).first { $0.model == port.roof.model })
     }
 
     func submittedBarrow() -> (instances: [InstanceData], vertices: [Vertex]) {
@@ -952,6 +1200,12 @@ final class Renderer: NSObject, MTKViewDelegate {
         return readInstances(batch)
     }
 
+    func submittedClassicalPeople(_ part: ClassicalPeople.Part) -> [InstanceData] {
+        guard Era.at(reviewYear) == .classical, buildingAtlas != nil,
+              let batch = classicalPeopleBatches.first(where: { $0.0 == part })?.1 else { return [] }
+        return readInstances(batch)
+    }
+
     func submittedHarvest(_ part: NeolithicHarvest.Part) -> [InstanceData] {
         let era = Era.at(reviewYear)
         guard era == .neolithic || era == .bronze, buildingAtlas != nil,
@@ -962,6 +1216,17 @@ final class Renderer: NSObject, MTKViewDelegate {
     func submittedHearthSmoke() -> [InstanceData] {
         guard submittedHearthPuffCount > 0 else { return [] }
         return Array(readInstances(smokeBatch).suffix(submittedHearthPuffCount))
+    }
+
+    func submittedBathSteam() -> [InstanceData] {
+        guard submittedBathPuffCount > 0 else { return [] }
+        let puffs = readInstances(smokeBatch).dropLast(submittedHearthPuffCount)
+        return Array(puffs.suffix(submittedBathPuffCount))
+    }
+
+    func submittedBathStoneAndWater(_ bath: ClassicalBaths.Bath) -> [InstanceData] {
+        let submitted = readInstances(boxBatch)
+        return ([bath.pool] + bath.steps).compactMap { item in submitted.first { $0.model == item.model } }
     }
 
     private func updateNeolithicPeople(time: Float) {
@@ -986,6 +1251,19 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
         }
         for (part, batch) in bronzePeopleBatches {
+            batch.update(instances[part.rawValue], device: context.device)
+        }
+    }
+
+    private func updateClassicalPeople(time: Float) {
+        var instances = Array(repeating: [InstanceData](), count: ClassicalPeople.Part.allCases.count)
+        for routine in classicalPeople {
+            ClassicalPeople.sample(routine, time: time, scene: scene) { part, model in
+                instances[part.rawValue].append(InstanceData(model: model, color: SIMD4(1, 1, 1, 0),
+                    material: SIMD4(9, 0, 0, 0)))
+            }
+        }
+        for (part, batch) in classicalPeopleBatches {
             batch.update(instances[part.rawValue], device: context.device)
         }
     }
@@ -1541,7 +1819,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                                         isCart: false,
                                         bridgeRoute: candidate.3))
             }
-        } else if era.rawValue >= Era.bronze.rawValue {
+        } else if era.rawValue >= Era.bronze.rawValue && era != .classical {
             var candidates: [(SIMD2<Float>, SIMD2<Float>, Float, RoadBridge.DrivePath?)] = []
             for (segmentID, segment) in segments.enumerated() {
                 guard segment.points.count >= 2,
@@ -1582,7 +1860,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
     }
 
-    private func updateTraffic(time: Float, camera: Camera) {
+    private func updateTraffic(time: Float, camera: Camera, sunElevation: Float) {
         var cars: [InstanceData] = []
         var carts: [InstanceData] = []
         var spray: [InstanceData] = []
@@ -1672,6 +1950,12 @@ final class Renderer: NSObject, MTKViewDelegate {
                 }
             }
         }
+        if Era.at(reviewYear) == .classical {
+            let body = classicalTraffic.cart?.pose(at: time).map {
+                InstanceData(model: $0, color: SIMD4(1, 1, 1, 0))
+            }
+            classicalCartBatch?.update(body.map { [$0] } ?? [], device: context.device)
+        }
         carBatch.update(cars, device: context.device)
         cartBatch.update(carts, device: context.device)
         sprayBatch.update(spray, device: context.device)
@@ -1756,6 +2040,10 @@ final class Renderer: NSObject, MTKViewDelegate {
                                           color: SIMD4(SIMD3(0.68, 0.68, 0.69), alpha)))
             }
         }
+        let bathSteam = ClassicalBaths.steam(classicalBaths, eye: camera.eye, time: time,
+                                             sun: sunElevation, rain: weatherIntensity)
+        submittedBathPuffCount = bathSteam.count
+        puffs += bathSteam
         let hearthSmoke = HearthEffects.smoke(hearthSources, eye: camera.eye, time: time, rain: weatherIntensity)
         submittedHearthPuffCount = hearthSmoke.count
         puffs.append(contentsOf: hearthSmoke)
@@ -1980,10 +2268,16 @@ final class Renderer: NSObject, MTKViewDelegate {
         personArmBatch.update(arms, device: context.device)
 
         let era = Era.at(reviewYear)
-        if era == .neolithic || era == .bronze {
-            let placements = era == .neolithic
-                ? neolithicHerds.flatMap { $0.placements(at: time, in: scene) }
-                : bronzeHerds.flatMap { $0.placements(at: time, in: scene) }
+        if era == .neolithic || era == .bronze || era == .classical {
+            let placements: [NeolithicLivestock.Placement]
+            switch era {
+            case .neolithic: placements = neolithicHerds.flatMap { $0.placements(at: time, in: scene) }
+            case .bronze: placements = bronzeHerds.flatMap { $0.placements(at: time, in: scene) }
+            default:
+                let pasture = classicalTraffic.herds.map { $0.placement(at: time, in: scene) }
+                let ox = classicalTraffic.cart?.ox(at: time)
+                placements = pasture + (ox.map { [$0] } ?? [])
+            }
             let byPose = Dictionary(grouping: placements, by: { $0.pose.index })
             for (pose, batch) in livestockBatches {
                 batch.update(byPose[pose.index, default: []].map(\.instance), device: context.device)
@@ -2230,6 +2524,11 @@ final class Renderer: NSObject, MTKViewDelegate {
         InstanceBatch(mesh: scene.cartMesh, device: context.device, capacity: 128)
     }()
 
+    private lazy var classicalCartBatch: InstanceBatch? = {
+        guard let mesh = try? Mesh(device: context.device, vertices: Geometry.cart(withOx: false)) else { return nil }
+        return InstanceBatch(mesh: mesh, device: context.device, capacity: 1)
+    }()
+
     /// Pitched roofs for the pre-industrial eras.
     private lazy var archBatch: InstanceBatch = {
         InstanceBatch(mesh: scene.archMesh, device: context.device, capacity: 128)
@@ -2280,6 +2579,14 @@ final class Renderer: NSObject, MTKViewDelegate {
             return (part, InstanceBatch(mesh: mesh, device: context.device, capacity: 64))
         }
 
+    private lazy var classicalPeopleBatches: [(ClassicalPeople.Part, InstanceBatch)] =
+        ClassicalPeople.Part.allCases.compactMap { part in
+            guard let asset = try? CivMesh.load(named: part.path + ".civmesh"),
+                  let mesh = try? Mesh(device: context.device, vertices: asset.vertices, indices: asset.indices)
+            else { return nil }
+            return (part, InstanceBatch(mesh: mesh, device: context.device, capacity: 64))
+        }
+
     private lazy var personBatch: InstanceBatch = {
         InstanceBatch(mesh: scene.personBodyMesh, device: context.device, capacity: 1024)
     }()
@@ -2312,9 +2619,14 @@ final class Renderer: NSObject, MTKViewDelegate {
             return (pose, InstanceBatch(mesh: mesh, device: context.device, capacity: 64))
         }
 
+    func submittedClassicalCart() -> [InstanceData] {
+        guard Era.at(reviewYear) == .classical, let batch = classicalCartBatch else { return [] }
+        return readInstances(batch)
+    }
+
     func submittedLivestock(_ pose: NeolithicLivestock.Pose) -> [InstanceData] {
         let era = Era.at(reviewYear)
-        guard buildingAtlas != nil, era == .neolithic || era == .bronze,
+        guard buildingAtlas != nil, era == .neolithic || era == .bronze || era == .classical,
               let batch = livestockBatches.first(where: { $0.0 == pose })?.1 else { return [] }
         return readInstances(batch)
     }
@@ -2815,7 +3127,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             if let banks = scene.riverBankMesh { draw(banks, with:encoder,instances:1) }
         }
 
-        for banks in [scene.bronzeEnclosureMesh, scene.bronzeCommunal?.banks].compactMap({ $0 }) {
+        for banks in [scene.bronzeEnclosureMesh, scene.bronzeCommunal?.banks, scene.classicalArena?.banks].compactMap({ $0 }) {
             guard let buffer = enclosureIdentityBuffer else { break }
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(banks, with: encoder, instances: 1)
@@ -2839,6 +3151,13 @@ final class Renderer: NSObject, MTKViewDelegate {
 
         if Era.at(reviewYear) == .bronze {
             for (_, batch) in bronzePeopleBatches where batch.count > 0 {
+                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                draw(batch.mesh, with: encoder, instances: batch.count)
+            }
+        }
+
+        if Era.at(reviewYear) == .classical {
+            for (_, batch) in classicalPeopleBatches where batch.count > 0 {
                 encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                 draw(batch.mesh, with: encoder, instances: batch.count)
             }
@@ -2883,6 +3202,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         switch Era.at(reviewYear) {
         case .neolithic: updateNeolithicPeople(time: time)
         case .bronze: updateBronzePeople(time: time)
+        case .classical: updateClassicalPeople(time: time)
         default: break
         }
         let light = solarLight()
@@ -3126,7 +3446,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         currentNight = light.night
         currentTwilight = light.twilight
 
-        updateTraffic(time: time, camera: cam)
+        updateTraffic(time: time, camera: cam, sunElevation: light.elevation)
         updateWeather(time: time, camera: cam)
 
         // Sky.
@@ -3176,7 +3496,8 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(yards, with: encoder, instances: 1)
         }
-        for access in [scene.bronzeAccessMesh, scene.bronzeCommunal?.ground].compactMap({ $0 }) {
+        for access in [scene.bronzeAccessMesh, scene.bronzeCommunal?.ground,
+                       scene.classicalArena?.ground, scene.classicalArena?.banks].compactMap({ $0 }) {
             guard let buffer = yardIdentityBuffer else { break }
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(access, with: encoder, instances: 1)
@@ -3200,6 +3521,22 @@ final class Renderer: NSObject, MTKViewDelegate {
                 encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             }
             draw(streets, with: encoder, instances: 1)
+        }
+        if let paving = scene.classicalPavingMesh, let buffer = streetIdentityBuffer {
+            encoder.setVertexBuffer(buffer, offset: 0, index: 2)
+            draw(paving, with: encoder, instances: 1)
+        }
+        if let approach = scene.classicalApproachMesh, let buffer = streetIdentityBuffer {
+            encoder.setVertexBuffer(buffer, offset: 0, index: 2)
+            draw(approach, with: encoder, instances: 1)
+        }
+        if let aqueduct = scene.classicalAqueductMesh, let buffer = streetIdentityBuffer {
+            encoder.setVertexBuffer(buffer, offset: 0, index: 2)
+            draw(aqueduct, with: encoder, instances: 1)
+        }
+        if let landing = scene.classicalLandingMesh, let buffer = landingIdentityBuffer {
+            encoder.setVertexBuffer(buffer, offset: 0, index: 2)
+            draw(landing, with: encoder, instances: 1)
         }
         if let roads = scene.roadMesh {
             if let buffer = roadIdentityBuffer {
@@ -3247,6 +3584,11 @@ final class Renderer: NSObject, MTKViewDelegate {
             draw(batch.mesh, with: encoder, instances: batch.count)
         }
 
+        if Era.at(reviewYear) == .classical, let batch = classicalCartBatch, batch.count > 0 {
+            encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+            draw(batch.mesh, with: encoder, instances: batch.count)
+        }
+
         if let buildingAtlas {
             encoder.setFragmentTexture(buildingAtlas, index: 2)
             encoder.setFragmentTexture(buildingNormal, index: 3)
@@ -3268,7 +3610,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                     draw(batch.mesh, with: encoder, instances: batch.count)
                 }
             }
-            if era == .neolithic || era == .bronze {
+            if era == .neolithic || era == .bronze || era == .classical {
                 for (_, batch) in livestockBatches where batch.count > 0 {
                     encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                     draw(batch.mesh, with: encoder, instances: batch.count)
@@ -3276,6 +3618,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
             if era == .bronze {
                 for (_, batch) in bronzePeopleBatches where batch.count > 0 {
+                    encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                    draw(batch.mesh, with: encoder, instances: batch.count)
+                }
+            }
+            if era == .classical {
+                for (_, batch) in classicalPeopleBatches where batch.count > 0 {
                     encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                     draw(batch.mesh, with: encoder, instances: batch.count)
                 }

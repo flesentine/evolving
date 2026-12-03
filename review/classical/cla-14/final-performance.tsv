@@ -1,0 +1,4 @@
+view	seconds	viewport	bronze_first_s	classical_first_s	startup_delta_pct	bronze_presentations	classical_presentations	bronze_fps	classical_fps	fps_delta_pct
+inland	60	2560x1600	8.166	6.002	-26.50	1902	2463	31.698	41.024	+29.42
+port	60	2560x1600	7.822	8.180	+4.58	1838	2926	30.621	48.753	+59.21
+medieval	4	2560x1600	5.926	3.850	-35.04	122	120	30.307	29.916	-1.29

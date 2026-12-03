@@ -154,8 +154,9 @@ enum BuildingCatalog {
                 }
             }
         }
-        return paths + BronzeHome.allCases.map(\.path) + BronzeCraft.allCases.map(\.path)
-            + [BronzeHarvest.hearthPath, BronzeHarvest.potPath]
+        return paths + BronzeHome.allCases.map(\.path) + BronzeCraft.allCases.map(\.path) + ClassicalHome.allCases.map(\.path)
+            + ClassicalMarket.allCases.map(\.path)
+            + [BronzeHarvest.hearthPath, BronzeHarvest.potPath, ClassicalForum.basilica, ClassicalBaths.path]
             + neolithicStone.map(\.path) + NeolithicProps.paths + [NeolithicPeople.Part.quernBed.path, NeolithicBarrow.path]
     }()
 }

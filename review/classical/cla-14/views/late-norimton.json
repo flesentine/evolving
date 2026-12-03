@@ -1,0 +1,24 @@
+{
+  "animationTime": 25,
+  "eye": [
+    0.2105871,
+    0.083457,
+    -0.038662214
+  ],
+  "fov": 44,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "CLA-14 late-norimton",
+  "schemaVersion": 1,
+  "season": 0.64,
+  "seed": 8,
+  "snow": false,
+  "target": [
+    0.21358936,
+    0.022708952,
+    -0.0413054
+  ],
+  "width": 1440,
+  "year": 3490
+}

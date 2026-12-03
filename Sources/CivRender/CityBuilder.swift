@@ -33,7 +33,8 @@ enum CityBuilder {
         var neolithicEntrances: [NeolithicYards.Entrance] = []
         var neolithicHomes: [NeolithicInheritance.Home] = []
         var bronzeHomes: [BronzeInheritance.Home] = []
-        var aqueductBoxes: [InstanceData] = []
+        var classicalPlots: [Plot] = []
+        var classicalForums: [ClassicalForum.Request] = []
         var bronzeLayout = BronzeLayout.Layout()
     }
 
@@ -300,18 +301,9 @@ enum CityBuilder {
             }
         }
 
-        // A classical agora is a paved rectangle at the grid centre.
-        if centreDry, era == .classical {
-            let ag = terrain.interpolatedHeight(x: s.x, z: s.z)
-            if ag > 0.004 {
-                let pave = translation(SIMD3(s.x, ag + 0.0003, s.z))
-                    * rotationY(plan.axis)
-                    * scaleMatrix(SIMD3(cell * 2.9, 0.0005, cell * 2.9))
-                geometry.boxes.append(InstanceData(
-                    model: pave,
-                    color: SIMD4(SIMD3(0.66, 0.63, 0.56), 0),
-                    material: SIMD4(2, 0, 0, 0)))
-            }
+        if era == .classical {
+            geometry.classicalForums.append(.init(town: s.id, centre: civicCentre,
+                                                    axis: plan.axis, population: population))
         }
 
         // Dense eras get a paved civic plaza instead of a solid block of towers.
@@ -532,6 +524,13 @@ enum CityBuilder {
                     * (orientation * scaleMatrix(SIMD3(baseScale * fit, baseScale * heightScale, baseScale * fit)))
             }
 
+            if era == .classical && ClassicalHome.uses(slot.district) {
+                geometry.classicalPlots.append(slot)
+                // Preserve the existing draw order for the remaining civic plots.
+                if setback > 0 { _ = rng.nextFloat() }
+                continue
+            }
+
             if era == .neolithic {
                 var candidates = [asset]
                 if NeolithicCoast.isExposed(SIMD2(hx, hz), terrain: terrain) {
@@ -720,19 +719,12 @@ enum CityBuilder {
             }
         }
 
-        if let aqueduct = plan.aqueduct {
-            let firstBox = geometry.boxes.count
-            appendAqueduct(aqueduct, width: plan.cell * 0.22,
-                           terrain: terrain, into: &geometry)
-            geometry.aqueductBoxes.append(contentsOf: geometry.boxes[firstBox...])
-        }
-
         if scar > 0.15 {
             appendRubble(s, count: Int(scar * 10), radius: cityRadius(s.population) * 0.9,
                          terrain: terrain, seed: seed, into: &geometry)
         }
 
-        if era.rawValue >= Era.classical.rawValue {
+        if era.rawValue > Era.classical.rawValue {
             let ground = terrain.interpolatedHeight(x: s.x, z: s.z)
             if ground > 0.006 {
                 appendWell(s, ground: ground, seed: seed, into: &geometry)
@@ -742,7 +734,7 @@ enum CityBuilder {
 
         let fieldsStart = geometry.fields.count
         appendFields(s, all: all, era: era, year: year, terrain: terrain, seed: seed, into: &geometry)
-        let stallRoutes = era.rawValue >= Era.classical.rawValue
+        let stallRoutes = era.rawValue > Era.classical.rawValue
             ? appendStalls(s, terrain: terrain, seed: seed, river: river, into: &geometry) : []
         let routes: [(SIMD2<Float>, SIMD2<Float>)]
         switch activity {
@@ -792,11 +784,6 @@ enum CityBuilder {
             appendWalls(s, gateAngles: plan.gates, maxRadius: wallLimit,
                         builtRadius: wallCoreRadius, corePlots: wallCorePlots,
                         margin: 1.04, terrain: terrain, seed: seed, into: &geometry)
-        } else if era == .classical && s.population > 300 && wallCoreRadius > 0 {
-            appendWalls(s, gateAngles: plan.gates, maxRadius: wallLimit,
-                        builtRadius: wallCoreRadius, corePlots: wallCorePlots,
-                        margin: 1.04, height: 0.0058,
-                        terrain: terrain, seed: seed, into: &geometry)
         } else if era == .renaissance && s.population > 260 && wallCoreRadius > 0 {
             appendWalls(s, gateAngles: plan.gates, maxRadius: wallLimit,
                         builtRadius: wallCoreRadius, corePlots: wallCorePlots,
@@ -1282,97 +1269,6 @@ enum CityBuilder {
             geometry.boxes.append(InstanceData(
                 model: model, color: SIMD4(stone, 0),
                 material: SIMD4(2, 0, 0, 0)))
-        }
-    }
-
-    /// A Roman aqueduct: a stone channel carried on an arcade of piers.
-    /// The route is resampled into short spans so each gap reads as an arch.
-    private static func appendAqueduct(_ points: [SIMD2<Float>],
-                                       width: Float,
-                                       terrain: Terrain,
-                                       into geometry: inout Geometry) {
-        guard points.count >= 2 else { return }
-        let stone = SIMD3<Float>(0.68, 0.65, 0.58)
-
-        // Resample the polyline evenly.
-        let span = max(width * 12, 0.010)
-        var samples: [SIMD2<Float>] = [points[0]]
-        for i in 0..<(points.count - 1) {
-            let a = points[i], b = points[i + 1]
-            let steps = max(Int(simd_length(b - a) / span), 1)
-            for step in 1...steps {
-                samples.append(a + (b - a) * (Float(step) / Float(steps)))
-            }
-        }
-
-        for i in 0..<(samples.count - 1) {
-            let a = samples[i], b = samples[i + 1]
-            let mid = (a + b) * 0.5
-            let hA = terrain.interpolatedHeight(x: a.x, z: a.y)
-            let hB = terrain.interpolatedHeight(x: b.x, z: b.y)
-            let hM = terrain.interpolatedHeight(x: mid.x, z: mid.y)
-            guard hA > 0.004, hB > 0.004, hM > 0.004 else { continue }
-
-            let deck = max(hA, max(hB, hM)) + 0.0050
-            let dir = b - a
-            let length = simd_length(dir)
-            guard length > 1e-6 else { continue }
-            let heading = atan2(dir.x, dir.y)
-
-            // Pier at the start of each span.
-            for p in [a] {
-                let g = terrain.interpolatedHeight(x: p.x, z: p.y)
-                let height = deck - g
-                guard height > 0.0005 else { continue }
-                let pier = translation(SIMD3(p.x, g + height * 0.5, p.y))
-                    * rotationY(heading)
-                    * scaleMatrix(SIMD3(width * 0.55, height, width * 0.55))
-                geometry.boxes.append(InstanceData(
-                    model: pier, color: SIMD4(stone * 0.92, 0),
-                    material: SIMD4(2, 0, 0, 0)))
-            }
-
-            // Semicircular arch ring between the piers.
-            let maxGround = max(hA, max(hB, hM))
-            let radius = min(length * 0.5, deck - 0.0006 - (maxGround + 0.0006))
-            if radius > length * 0.10 {
-                let springing = deck - 0.0006 - radius
-                let arch = translation(SIMD3(mid.x, springing, mid.y))
-                    * rotationY(heading)
-                    * scaleMatrix(SIMD3(width * 1.10, radius, radius))
-                geometry.arches.append(InstanceData(
-                    model: arch, color: SIMD4(stone, 0),
-                    material: SIMD4(2, 0, 0, 0)))
-            }
-
-            // Channel and the water it carries.
-            let channel = translation(SIMD3(mid.x, deck, mid.y))
-                * rotationY(heading)
-                * scaleMatrix(SIMD3(width * 1.35, 0.0014, length * 1.04))
-            geometry.boxes.append(InstanceData(
-                model: channel, color: SIMD4(stone, 0),
-                material: SIMD4(2, 0, 0, 0)))
-            let water = translation(SIMD3(mid.x, deck + 0.0005, mid.y))
-                * rotationY(heading)
-                * scaleMatrix(SIMD3(width * 0.68, 0.0005, length * 1.03))
-            geometry.boxes.append(InstanceData(
-                model: water, color: SIMD4(SIMD3(0.18, 0.32, 0.42), 0)))
-        }
-
-        // Final pier.
-        if let last = samples.last {
-            let g = terrain.interpolatedHeight(x: last.x, z: last.y)
-            let h = terrain.interpolatedHeight(x: samples[samples.count - 2].x,
-                                               z: samples[samples.count - 2].y)
-            let deck = max(g, h) + 0.0015
-            let height = deck - g
-            if height > 0.0005, g > 0.004 {
-                let pier = translation(SIMD3(last.x, g + height * 0.5, last.y))
-                    * scaleMatrix(SIMD3(width * 0.55, height, width * 0.55))
-                geometry.boxes.append(InstanceData(
-                    model: pier, color: SIMD4(stone * 0.92, 0),
-                    material: SIMD4(2, 0, 0, 0)))
-            }
         }
     }
 
@@ -1910,7 +1806,7 @@ enum CityBuilder {
                                        era: Era,
                                        seed: UInt64,
                                        into geometry: inout Geometry) {
-        guard era.rawValue >= Era.classical.rawValue else { return }
+        guard era.rawValue > Era.classical.rawValue else { return }
 
         let n = terrain.size
         let step = max(n / 28, 1)

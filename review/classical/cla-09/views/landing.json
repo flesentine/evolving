@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.60149413,
+    0.0053892266,
+    -0.3462036
+  ],
+  "fov" : 47,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "CLA-09 market landing",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    0.60041505,
+    0.0023892266,
+    -0.33957526
+  ],
+  "width" : 1440,
+  "year" : 2750
+}
