@@ -70,6 +70,7 @@ final class WorldScene {
     private(set) var cerealMesh: Mesh?
     private var roadFieldMask: FieldSurface.Mask?
     private(set) var activityStreets = FieldSurface.Mask()
+    private(set) var classicalArena: (plan: ClassicalAmphitheatre.Plan, banks: Mesh, ground: Mesh)?
     private(set) var classicalPavingMesh: Mesh?
     private(set) var classicalApproachMesh: Mesh?
     private(set) var classicalAqueductMesh: Mesh?
@@ -841,6 +842,15 @@ final class WorldScene {
         guard !paving.indices.isEmpty else { return }
         classicalPavingMesh = try Mesh(device: device, vertices: paving.vertices, indices: paving.indices)
         activityStreets.insert(vertices: paving.vertices, indices: paving.indices)
+    }
+
+    func rebuildClassicalArena(_ plan: ClassicalAmphitheatre.Plan?) throws {
+        classicalArena = nil
+        guard let plan else { return }
+        let banks = try Mesh(device: device, vertices: plan.banks)
+        let ground = try Mesh(device: device, vertices: plan.ground.vertices, indices: plan.ground.indices)
+        classicalArena = (plan, banks, ground)
+        activityStreets.insert(vertices: plan.ground.vertices, indices: plan.ground.indices)
     }
 
     func rebuildClassicalApproaches(_ paving: ClassicalPaving.MeshData) throws {

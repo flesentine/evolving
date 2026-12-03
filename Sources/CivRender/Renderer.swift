@@ -923,6 +923,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             seed: simulation.seed, occupied: classicalHomeClearance)
         for worker in classicalPeople { classicalHomeClearance.insertFootprint(worker.clearance) }
         classicalTraffic = ClassicalTraffic.Plan()
+        var arena: ClassicalAmphitheatre.Plan?
         if let site = classicalSite {
             var occupied = classicalHomeClearance
             occupied.insert(site.solid)
@@ -934,9 +935,27 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
             for item in classicalMarket.flatMap(\.items) { occupied.insertFootprint(item.outline) }
             for entrance in classicalEntrances { occupied.insertFootprint(entrance.walk.outline) }
+            if simulation.year >= 3200 && simulation.year < 3500 {
+                var arenaSite = site
+                ClassicalPaving.reserve(geometry, in: &arenaSite)
+                for piece in landingCart?.swept ?? [] { occupied.insertFootprint(piece) }
+                arena = ClassicalAmphitheatre.place(year: simulation.year, seed: simulation.seed,
+                    towns: geometry.classicalForums, lines: geometry.streetLines, scene: scene,
+                    site: arenaSite, occupied: occupied)
+                if let arena {
+                    occupied.insertFootprint(arena.outline)
+                    classicalHomeClearance.insertFootprint(arena.outline)
+                    for entrance in arena.entrances {
+                        occupied.insertFootprint(entrance.outline)
+                        classicalHomeClearance.insertFootprint(entrance.outline)
+                    }
+                }
+            }
             classicalTraffic = ClassicalTraffic.plan(towns: livingSettlements, cart: landingCart, scene: scene,
                                                      seed: simulation.seed, occupied: occupied)
         }
+        do { try scene.rebuildClassicalArena(arena) }
+        catch { NSLog("Evolving: Classical arena mesh failed — \(error)") }
         do {
             try scene.rebuildBronzeEnclosures(geometry, seed: simulation.seed, site: bronzeSite)
         } catch {
@@ -3053,7 +3072,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             if let banks = scene.riverBankMesh { draw(banks, with:encoder,instances:1) }
         }
 
-        for banks in [scene.bronzeEnclosureMesh, scene.bronzeCommunal?.banks].compactMap({ $0 }) {
+        for banks in [scene.bronzeEnclosureMesh, scene.bronzeCommunal?.banks, scene.classicalArena?.banks].compactMap({ $0 }) {
             guard let buffer = enclosureIdentityBuffer else { break }
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(banks, with: encoder, instances: 1)
@@ -3422,7 +3441,8 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(yards, with: encoder, instances: 1)
         }
-        for access in [scene.bronzeAccessMesh, scene.bronzeCommunal?.ground].compactMap({ $0 }) {
+        for access in [scene.bronzeAccessMesh, scene.bronzeCommunal?.ground,
+                       scene.classicalArena?.ground, scene.classicalArena?.banks].compactMap({ $0 }) {
             guard let buffer = yardIdentityBuffer else { break }
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(access, with: encoder, instances: 1)
