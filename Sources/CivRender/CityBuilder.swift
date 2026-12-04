@@ -35,6 +35,7 @@ enum CityBuilder {
         var bronzeHomes: [BronzeInheritance.Home] = []
         var classicalPlots: [Plot] = []
         var medievalLots: [MedievalHome.Lots] = []
+        var medievalParishes: [MedievalParish.Request] = []
         var medievalMarkets: [MedievalPublicSpace.Market] = []
         var classicalForums: [ClassicalForum.Request] = []
         var bronzeLayout = BronzeLayout.Layout()
@@ -671,7 +672,13 @@ enum CityBuilder {
         }
 
         // An older church keeps its site while the town's other monuments change.
-        let landmarks = historic.map { plan.landmarks + [$0.church] } ?? plan.landmarks
+        var landmarks = historic.map { plan.landmarks + [$0.church] } ?? plan.landmarks
+        if era == .medieval {
+            let planned = plan.landmarks.first { $0.kind == .church || $0.kind == .cathedral }
+            geometry.medievalParishes.append(.init(town: s.id, centre: plan.center, axis: plan.axis,
+                                                  historic: historic?.church, planned: planned))
+            landmarks.removeAll { $0.kind == .church || $0.kind == .cathedral }
+        }
         for (index, landmark) in landmarks.enumerated() {
             let retained = index == plan.landmarks.count ? historic : nil
             let g = retained?.ground ?? terrain.heightAt(x: landmark.center.x, z: landmark.center.y)

@@ -30,6 +30,7 @@ enum MedievalPublicSpace {
         let roads = site.roads
         var reserved = site.solid
         reserved.insert(site.banks)
+        reserved.insert(site.communal)
         reserved.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
         for home in frontages {
             reserved.insertFootprint(home.foundation)

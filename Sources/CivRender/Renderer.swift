@@ -157,6 +157,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var neolithicReferenceStage: NeolithicReference.Stage?
     var showsClassicalReference = false
     private(set) var classicalReferenceStage: ClassicalReference.Stage?
+    private(set) var medievalParishes: [MedievalParish.Placement] = []
     private(set) var medievalAccess: [MedievalPublicSpace.Access] = []
     private(set) var medievalReferenceStage: MedievalReference.Stage?
     var snowOverride: Bool?
@@ -927,12 +928,21 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
         }
         medievalAccess = []
+        medievalParishes = []
         if simulation.era == .medieval {
             let trees = renderedTreeOrigins()
             var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
                                                    treeOrigins: trees.conifers + trees.broadleaves)
             reserveRoadFurniture(in: &site)
             ClassicalPaving.reserve(geometry, in: &site)
+            medievalParishes = MedievalParish.place(geometry.medievalParishes, in: scene, site: &site,
+                                                    occupied: &classicalHomeClearance)
+            for parish in medievalParishes {
+                geometry.buildings[MedievalParish.path, default: []].append(parish.church)
+                geometry.buildings[MedievalParish.markerPath, default: []] += parish.stones
+                geometry.buildings[MedievalParish.wallPath, default: []] += parish.walls
+                civicPaving.append(parish.paving)
+            }
             let publicSite = site
             let frontages = MedievalHome.place(in: &geometry, scene: scene, site: &site,
                                                occupied: &classicalHomeClearance)
