@@ -74,7 +74,10 @@ enum MedievalQuayCheck {
         else { throw Failure("The coaster or storehouse was not submitted") }
         var submitted = CityBuilder.Geometry()
         guard renderer.readSubmittedStaticInstances(into: &submitted) == port.piles.count,
-              quay.cargo.allSatisfy({ item in submitted.boxes.contains { $0.model == item.model } }),
+              quay.cargo.allSatisfy({ item in
+                  let crate = MedievalProps.quayCrate(item)
+                  return buildings.contains { $0.path == MedievalProps.Kind.crate.path && $0.instance.model == crate.model }
+              }),
               submitted.boxes.contains(where: { $0.model == quay.mooring.model })
         else { throw Failure("Cargo, mooring, or pile instances did not reach the draw buffers") }
 

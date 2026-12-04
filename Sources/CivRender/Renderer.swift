@@ -160,6 +160,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     static let medievalGatePath = "variants/medieval-gate-vault"
     private(set) var medievalGates: [ClassicalFortification.Gate] = []
     private(set) var medievalParishes: [MedievalParish.Placement] = []
+    private(set) var medievalProps: [MedievalProps.Item] = []
     private(set) var medievalQuay: MedievalQuay.Landing?
     private(set) var medievalFarms: [MedievalFarm.Holding] = []
     private(set) var medievalAccess: [MedievalPublicSpace.Access] = []
@@ -936,6 +937,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         medievalGates = []
         medievalFarms = []
         medievalQuay = nil
+        medievalProps = []
         if simulation.era == .medieval {
             let trees = renderedTreeOrigins()
             var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
@@ -994,13 +996,20 @@ final class Renderer: NSObject, MTKViewDelegate {
             if let quay = medievalQuay {
                 geometry.buildings[MedievalQuay.storePath, default: []].append(quay.storehouse)
                 geometry.buildings[MedievalQuay.coasterPath, default: []].append(quay.coaster)
-                geometry.boxes += quay.port.deckSupports + quay.cargo + [quay.mooring]
+                geometry.boxes += quay.port.deckSupports + [quay.mooring]
                 classicalHomeClearance.insertFootprint(quay.port.store)
                 for cargo in quay.cargo {
                     classicalHomeClearance.insertFootprint(
                         RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: cargo.model))
                 }
                 civicPaving.append(quay.port.paving)
+            }
+            medievalProps = MedievalProps.place(frontages: frontages, access: medievalAccess,
+                farms: farms.holdings, quay: medievalQuay, civic: civicPaving.mask, scene: scene,
+                site: site, occupied: classicalHomeClearance)
+            for item in medievalProps {
+                geometry.buildings[item.kind.path, default: []].append(item.instance)
+                classicalHomeClearance.insertFootprint(item.outline)
             }
         }
         medievalReferenceStage = nil

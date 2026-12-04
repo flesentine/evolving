@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.5975607,
+    0.0050635007,
+    -0.34875855
+  ],
+  "fov" : 51,
+  "height" : 900,
+  "hour" : 9.5,
+  "precipitation" : 0,
+  "provenance" : "MED-09 quay",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    0.60143584,
+    0.0023235008,
+    -0.34267715
+  ],
+  "width" : 1440,
+  "year" : 3510
+}
