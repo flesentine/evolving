@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.19239296,
+    0.033707537,
+    0.13551858
+  ],
+  "fov" : 50,
+  "height" : 900,
+  "hour" : 14.1,
+  "precipitation" : 0,
+  "provenance" : "MED-04 market-street",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    0.17384234,
+    0.022707539,
+    0.13688776
+  ],
+  "width" : 1440,
+  "year" : 3510
+}

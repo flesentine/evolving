@@ -57,11 +57,19 @@ enum MedievalHome: String, CaseIterable {
         return [.longhouse]
     }
 
+    struct Frontage {
+        let plot: Plot
+        let apron: BronzeLayout.Walk
+        let foundation: [SIMD2<Float>]
+        let step: InstanceData?
+        let outline: [SIMD2<Float>]
+    }
+
     static func place(in geometry: inout CityBuilder.Geometry, scene: WorldScene,
-                      site: inout BronzeLayout.Site, occupied: inout FieldSurface.Mask) {
+                      site: inout BronzeLayout.Site, occupied: inout FieldSurface.Mask) -> [Frontage] {
+        var frontages: [Frontage] = []
         let streets = scene.activityStreets
         let fields = FieldSurface.Mask(mesh: scene.fieldMesh)
-        ClassicalPaving.reserve(geometry, in: &site)
         for lots in geometry.medievalLots {
             var placed = 0
             for plot in lots.plots {
@@ -72,14 +80,17 @@ enum MedievalHome: String, CaseIterable {
                 site.solid.insertFootprint(fitted.outline)
                 site.communal.insertFootprint(fitted.entry)
                 occupied.insertFootprint(fitted.outline)
+                frontages.append(Frontage(plot: plot, apron: fitted.apron, foundation: fitted.foundation,
+                                           step: fitted.step, outline: fitted.outline))
                 placed += 1
             }
         }
+        return frontages
     }
 
     private static func fit(_ plot: Plot, site: BronzeLayout.Site,
                             streets: FieldSurface.Mask, fields: FieldSurface.Mask)
-        -> (form: Self, instance: InstanceData, outline: [SIMD2<Float>], entry: [SIMD2<Float>], step: InstanceData?)? {
+        -> (form: Self, instance: InstanceData, outline: [SIMD2<Float>], entry: [SIMD2<Float>], apron: BronzeLayout.Walk, foundation: [SIMD2<Float>], step: InstanceData?)? {
         let front = plot.frontage
         let cross = SIMD2(front.y, -front.x)
         let heading = rotationY(plot.facing)
@@ -156,7 +167,9 @@ enum MedievalHome: String, CaseIterable {
                 model.columns.3.y = high
                 let instance = InstanceData(model: model, color: SIMD4(1, 1, 1, 0),
                                             material: SIMD4(9, 0, 0, 0))
-                return (form, instance, outline, entry, step)
+                let apronStart = threshold + front * ((step == nil ? 0.05 : 0.58) / metres)
+                let apron = BronzeLayout.Walk(a: apronStart, b: approach.b)
+                return (form, instance, outline, entry, apron, foundation, step)
             }
         }
         return nil

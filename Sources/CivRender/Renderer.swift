@@ -157,6 +157,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var neolithicReferenceStage: NeolithicReference.Stage?
     var showsClassicalReference = false
     private(set) var classicalReferenceStage: ClassicalReference.Stage?
+    private(set) var medievalAccess: [MedievalPublicSpace.Access] = []
     private(set) var medievalReferenceStage: MedievalReference.Stage?
     var snowOverride: Bool?
 
@@ -925,12 +926,20 @@ final class Renderer: NSObject, MTKViewDelegate {
                 if item.kind == .stall { classicalHomeClearance.insertFootprint(item.outline) }
             }
         }
+        medievalAccess = []
         if simulation.era == .medieval {
             let trees = renderedTreeOrigins()
             var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
                                                    treeOrigins: trees.conifers + trees.broadleaves)
             reserveRoadFurniture(in: &site)
-            MedievalHome.place(in: &geometry, scene: scene, site: &site, occupied: &classicalHomeClearance)
+            ClassicalPaving.reserve(geometry, in: &site)
+            let publicSite = site
+            let frontages = MedievalHome.place(in: &geometry, scene: scene, site: &site,
+                                               occupied: &classicalHomeClearance)
+            let publicSpace = MedievalPublicSpace.place(markets: geometry.medievalMarkets,
+                                                        frontages: frontages, scene: scene, site: publicSite)
+            medievalAccess = publicSpace.access
+            civicPaving.append(publicSpace.paving)
         }
         medievalReferenceStage = nil
         if MedievalReference.enabled, simulation.seed == 1, simulation.year == 3510,

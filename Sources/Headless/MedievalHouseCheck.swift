@@ -26,6 +26,8 @@ enum MedievalHouseCheck {
             let items = renderer.submittedBuildings().filter { types[$0.path] != nil }
             guard !items.isEmpty else { throw Failure("No ordinary Medieval houses at year \(year)") }
             let fields = FieldSurface.Mask(mesh: scene.fieldMesh)
+            let streets = FieldSurface.Mask(mesh: scene.streetMesh)
+            let laneAccess = FieldSurface.Mask(mesh: scene.classicalPavingMesh)
             var used = FieldSurface.Mask()
             for item in items {
                 guard let form = types[item.path] else { continue }
@@ -38,7 +40,8 @@ enum MedievalHouseCheck {
                 guard elevations.allSatisfy({
                     $0 <= floor + tolerance && $0 >= floor - form.skirt * model.columns.1.y - tolerance
                 }), !used.intersectsFootprint(outline), !fields.intersectsFootprint(outline),
-                    !scene.activityStreets.intersectsFootprint(outline), !scene.activityRoads.intersectsFootprint(outline),
+                    !streets.intersectsFootprint(outline), !laneAccess.intersectsFootprint(foundation),
+                    !scene.activityRoads.intersectsFootprint(outline),
                     !scene.riverBankFootprint.intersectsFootprint(outline),
                     !scene.riverField.intersectsFootprint(outline, margin: 1.5 / metres)
                 else { throw Failure("Unsupported or obstructed \(item.path) in year \(year)") }

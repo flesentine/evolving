@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.16982809,
+    0.028728543,
+    -0.23869465
+  ],
+  "fov" : 50,
+  "height" : 900,
+  "hour" : 14.1,
+  "precipitation" : 0,
+  "provenance" : "MED-04 entrance-street",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    0.16774409,
+    0.017728543,
+    -0.22021069
+  ],
+  "width" : 1440,
+  "year" : 3510
+}

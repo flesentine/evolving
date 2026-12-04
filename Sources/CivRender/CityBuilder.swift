@@ -35,6 +35,7 @@ enum CityBuilder {
         var bronzeHomes: [BronzeInheritance.Home] = []
         var classicalPlots: [Plot] = []
         var medievalLots: [MedievalHome.Lots] = []
+        var medievalMarkets: [MedievalPublicSpace.Market] = []
         var classicalForums: [ClassicalForum.Request] = []
         var bronzeLayout = BronzeLayout.Layout()
     }
@@ -599,22 +600,6 @@ enum CityBuilder {
                 }
             }
 
-            // Medieval burgage plots keep a working garden behind the house.
-            if era == .medieval, slot.ring == 0, slot.district != .civic {
-                let back = slot.center - slot.frontage * (slot.depth * 0.82)
-                let bg = terrain.heightAt(x: back.x, z: back.y)
-                if bg > 0.004, !terrain.isWater(x: back.x, z: back.y) {
-                    let garden = translation(SIMD3(back.x, bg + 0.00035, back.y))
-                        * rotationY(facing)
-                        * scaleMatrix(SIMD3(slot.width * 0.92, 0.0004,
-                                            slot.depth * 0.56))
-                    geometry.fields.append(InstanceData(
-                        model: garden,
-                        color: SIMD4(SIMD3(0.30, 0.38, 0.20), 0),
-                        material: SIMD4(5, 0, 0, 0)))
-                }
-            }
-
             // Industrial detail: villa gardens on the clean side, chimneys and
             // smoke on the mill side.
             if era == .industrial {
@@ -665,7 +650,8 @@ enum CityBuilder {
                 }
             }
 
-            if setback > 0, rng.nextFloat() < 0.7 {
+            if setback > 0, rng.nextFloat() < 0.7,
+               !(era == .medieval && MedievalHome.uses(slot.district)) {
                 // Two low wall segments, leaving a gate opposite the door.
                 let tangent = SIMD2<Float>(front.y, -front.x)
                 for side in [Float(-1), Float(1)] {
@@ -783,6 +769,9 @@ enum CityBuilder {
             }
         }
 
+        if era == .medieval {
+            geometry.medievalMarkets.append(.init(centre: civicCentre, axis: plan.axis, cell: cell))
+        }
         if era == .medieval && !medievalFrontages.isEmpty {
             let reserve = plots.dropFirst(placed).filter { MedievalHome.uses($0.district) }
             geometry.medievalLots.append(.init(plots: medievalFrontages + reserve, target: medievalFrontages.count))
