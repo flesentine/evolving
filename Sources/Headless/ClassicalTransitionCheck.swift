@@ -112,7 +112,15 @@ enum ClassicalTransitionCheck {
             riverField: scene.riverField, renderedGround: scene.renderedTerrainHeight(at:),
             renderedTint: scene.renderedTerrainTint(at:))
         let uploaded = Dictionary(grouping: renderer.submittedBuildings(), by: \.path)
+        let medievalPaths = Set(MedievalHome.allCases.map(\.path))
         for path in scene.buildingMeshes.map(\.path) {
+            if medievalPaths.contains(path) {
+                let bounds = RiverPlacement.authoredBounds(path)
+                guard (uploaded[path] ?? []).allSatisfy({
+                    !reserved.intersectsFootprint(RiverPlacement.transformed(bounds, by: $0.instance.model))
+                }) else { throw Failure("An ordinary Medieval house overlaps the retained wall") }
+                continue
+            }
             let bounds = RiverPlacement.authoredBounds(path)
             let expected = (baseline.buildings[path] ?? []).filter { instance in
                 !reserved.intersectsFootprint(RiverPlacement.transformed(bounds, by: instance.model))

@@ -925,6 +925,13 @@ final class Renderer: NSObject, MTKViewDelegate {
                 if item.kind == .stall { classicalHomeClearance.insertFootprint(item.outline) }
             }
         }
+        if simulation.era == .medieval {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                                                   treeOrigins: trees.conifers + trees.broadleaves)
+            reserveRoadFurniture(in: &site)
+            MedievalHome.place(in: &geometry, scene: scene, site: &site, occupied: &classicalHomeClearance)
+        }
         medievalReferenceStage = nil
         if MedievalReference.enabled, simulation.seed == 1, simulation.year == 3510,
            let town = livingSettlements.first(where: { $0.name == "Corewatch" }),

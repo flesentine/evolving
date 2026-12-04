@@ -72,7 +72,7 @@ enum MedievalReference {
                     }
                     let shopInstance = InstanceData(model: transform * scaleMatrix(SIMD3(repeating: 1 / metres)),
                         color: SIMD4(1, 1, 1, 0), material: SIMD4(9, 0, 0, 0))
-                    geometry.buildings[shopPath] = [shopInstance]
+                    geometry.buildings[shopPath, default: []].append(shopInstance)
                     let worker = point(1.4, 4.45)
                     let workerY = ((paving.mask.height(at: worker) ?? site.ground(worker)) - high) * metres
                     geometry.boxes += [

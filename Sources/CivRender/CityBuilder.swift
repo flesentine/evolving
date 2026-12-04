@@ -34,6 +34,7 @@ enum CityBuilder {
         var neolithicHomes: [NeolithicInheritance.Home] = []
         var bronzeHomes: [BronzeInheritance.Home] = []
         var classicalPlots: [Plot] = []
+        var medievalLots: [MedievalHome.Lots] = []
         var classicalForums: [ClassicalForum.Request] = []
         var bronzeLayout = BronzeLayout.Layout()
     }
@@ -342,6 +343,7 @@ enum CityBuilder {
             SIMD3(1.02, 0.98, 0.90)
         ]
         var recent: [String] = []
+        var medievalFrontages: [Plot] = []
 
         for index in 0..<placed {
             let slot = plots[index]
@@ -580,6 +582,8 @@ enum CityBuilder {
                     break
                 }
                 if !placedHouse { continue }
+            } else if era == .medieval && MedievalHome.uses(slot.district) {
+                medievalFrontages.append(slot)
             } else {
                 geometry.buildings[asset.path, default: []].append(InstanceData(
                     model: houseModel(asset), color: SIMD4(tint, 0), material: SIMD4(9, 0, 0, 0)))
@@ -777,6 +781,11 @@ enum CityBuilder {
                 wallCoreRadius = needed
                 break
             }
+        }
+
+        if era == .medieval && !medievalFrontages.isEmpty {
+            let reserve = plots.dropFirst(placed).filter { MedievalHome.uses($0.district) }
+            geometry.medievalLots.append(.init(plots: medievalFrontages + reserve, target: medievalFrontages.count))
         }
 
         // Walls must not overlap a neighbouring town's wall.
