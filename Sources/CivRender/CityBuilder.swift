@@ -749,33 +749,6 @@ enum CityBuilder {
             appendStandingStones(s, terrain: terrain, seed: seed, into: &geometry)
         }
 
-        // Wall circuits enclose whole rings of the historic core; outer
-        // rings are left as suburbs. Try progressively smaller cores if the
-        // neighbouring town leaves no room.
-        var wallLimit = Float.greatestFiniteMagnitude
-        for other in all where other.isAlive && other.id != s.id {
-            let d = simd_distance(SIMD2(other.x, other.z), SIMD2(s.x, s.z))
-            wallLimit = min(wallLimit, d * 0.44)
-        }
-
-        var wallCorePlots: [Plot] = []
-        var wallCoreRadius: Float = 0
-        let candidates = [plan.half - 1, plan.half - 2, plan.half - 3]
-            .filter { $0 >= 1 }
-        for limit in candidates {
-            let plots = plan.plots.filter { $0.ring <= limit }
-            guard !plots.isEmpty else { continue }
-            let maxDistance = plots.reduce(Float(0)) {
-                max($0, simd_distance($1.center, SIMD2(s.x, s.z)))
-            }
-            let needed = maxDistance + plan.cell * 0.60
-            if needed <= wallLimit {
-                wallCorePlots = plots
-                wallCoreRadius = needed
-                break
-            }
-        }
-
         if era == .medieval {
             geometry.medievalMarkets.append(.init(centre: civicCentre, axis: plan.axis, cell: cell))
         }
@@ -784,17 +757,39 @@ enum CityBuilder {
             geometry.medievalLots.append(.init(plots: medievalFrontages + reserve, target: medievalFrontages.count))
         }
 
-        // Walls must not overlap a neighbouring town's wall.
-        if era == .medieval && s.population > 350 && wallCoreRadius > 0 {
-            appendWalls(s, gateAngles: plan.gates, maxRadius: wallLimit,
-                        builtRadius: wallCoreRadius, corePlots: wallCorePlots,
-                        margin: 1.04, terrain: terrain, seed: seed, into: &geometry)
-        } else if era == .renaissance && s.population > 260 && wallCoreRadius > 0 {
-            appendWalls(s, gateAngles: plan.gates, maxRadius: wallLimit,
-                        builtRadius: wallCoreRadius, corePlots: wallCorePlots,
-                        margin: 1.04, height: 0.0064,
-                        terrain: terrain, seed: seed, into: &geometry)
-            appendBastions(s, terrain: terrain, seed: seed, into: &geometry)
+        if era == .renaissance && s.population > 260 {
+            // Wall circuits enclose whole rings of the historic core; outer
+            // rings are left as suburbs. Try progressively smaller cores if the
+            // neighbouring town leaves no room.
+            var wallLimit = Float.greatestFiniteMagnitude
+            for other in all where other.isAlive && other.id != s.id {
+                let d = simd_distance(SIMD2(other.x, other.z), SIMD2(s.x, s.z))
+                wallLimit = min(wallLimit, d * 0.44)
+            }
+
+            var wallCorePlots: [Plot] = []
+            var wallCoreRadius: Float = 0
+            let candidates = [plan.half - 1, plan.half - 2, plan.half - 3]
+                .filter { $0 >= 1 }
+            for limit in candidates {
+                let plots = plan.plots.filter { $0.ring <= limit }
+                guard !plots.isEmpty else { continue }
+                let maxDistance = plots.reduce(Float(0)) {
+                    max($0, simd_distance($1.center, SIMD2(s.x, s.z)))
+                }
+                let needed = maxDistance + plan.cell * 0.60
+                if needed <= wallLimit {
+                    wallCorePlots = plots
+                    wallCoreRadius = needed
+                    break
+                }
+            }
+            if wallCoreRadius > 0 {
+                appendWalls(s, gateAngles: plan.gates, maxRadius: wallLimit,
+                            builtRadius: wallCoreRadius, corePlots: wallCorePlots,
+                            margin: 1.04, height: 0.0064, terrain: terrain, seed: seed, into: &geometry)
+                appendBastions(s, terrain: terrain, seed: seed, into: &geometry)
+            }
         }
 
         // Industrial railway corridor.
@@ -1719,7 +1714,7 @@ enum CityBuilder {
                      into: &geometry)
     }
 
-    /// A stone curtain wall with towers and a gate, for medieval towns only.
+    /// The legacy Renaissance circuit and its towers.
     private static func appendWalls(_ s: Settlement,
                                     gateAngles: [Float],
                                     maxRadius: Float = .greatestFiniteMagnitude,

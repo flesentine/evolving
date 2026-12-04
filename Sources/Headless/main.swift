@@ -48,6 +48,7 @@ func usage() -> Never {
       civheadless medievalhouses <directory>
       civheadless medievalspaces <directory>
       civheadless medievalparish <directory>
+      civheadless medievalgates <directory>
       civheadless classicaltransitioncheck <directory> <seed>
       civheadless classicalarenacheck <directory> <seed> <year>
       civheadless classicaltrafficcheck <directory> <seed> <year>
@@ -336,6 +337,12 @@ case "neolithichouses":
     do {
         try NeolithicHouseCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
     } catch { fail("NEO-03 house check failed — \(error)") }
+
+case "medievalgates":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try MedievalGateCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("MED-06 gate check failed — \(error.localizedDescription)") }
 
 case "medievalparish":
     guard arguments.count == 3 else { usage() }

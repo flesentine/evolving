@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.2414455,
+    0.033298783,
+    0.0048234873
+  ],
+  "fov" : 50,
+  "height" : 900,
+  "hour" : 14.1,
+  "precipitation" : 0,
+  "provenance" : "MED-06 omitted",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.21671021,
+    0.024498783,
+    -0.0018970468
+  ],
+  "width" : 1440,
+  "year" : 3510
+}

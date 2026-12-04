@@ -157,6 +157,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var neolithicReferenceStage: NeolithicReference.Stage?
     var showsClassicalReference = false
     private(set) var classicalReferenceStage: ClassicalReference.Stage?
+    static let medievalGatePath = "variants/medieval-gate-vault"
+    private(set) var medievalGates: [ClassicalFortification.Gate] = []
     private(set) var medievalParishes: [MedievalParish.Placement] = []
     private(set) var medievalAccess: [MedievalPublicSpace.Access] = []
     private(set) var medievalReferenceStage: MedievalReference.Stage?
@@ -341,7 +343,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var classicalPeople: [ClassicalPeople.Routine] = []
     private(set) var classicalMarket: [ClassicalMarket.Display] = []
     private(set) var classicalBaths: [ClassicalBaths.Bath] = []
-    private var classicalRoadSegments: [RoadBuilder.Segment] = []
+    private var civicRoadSegments: [RoadBuilder.Segment] = []
     private var classicalHomeClearance = FieldSurface.Mask()
     private(set) var neolithicBarrow: NeolithicBarrow.Placement?
     private(set) var neolithicHerds: [NeolithicHerds.Herd] = []
@@ -692,7 +694,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             lastRoadEra = simulation.era
             lastRoadInputs = roadInputs
             let segments = RoadBuilder.segments(for: simulation, terrain: scene.terrain)
-            classicalRoadSegments = simulation.era == .classical ? segments : []
+            civicRoadSegments = (simulation.era == .classical || simulation.era == .medieval) ? segments : []
             let style = Renderer.roadStyle(for: simulation.era)
             do {
                 try scene.rebuildRoads(segments, color: style.color,
@@ -841,7 +843,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                                                       clearance: &classicalHomeClearance, paving: &civicPaving)
             var reserved = classicalHomeClearance
             reserved.insert(civicPaving.mask)
-            classicalGates = ClassicalFortification.place(towns: livingSettlements, segments: classicalRoadSegments,
+            classicalGates = ClassicalFortification.place(towns: livingSettlements, segments: civicRoadSegments,
                                                           scene: scene, site: site, reserved: reserved)
             if recordingBoundary { return }
             geometry.boxes.append(contentsOf: classicalGates.flatMap(\.boxes))
@@ -929,6 +931,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         medievalAccess = []
         medievalParishes = []
+        medievalGates = []
         if simulation.era == .medieval {
             let trees = renderedTreeOrigins()
             var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
@@ -942,6 +945,22 @@ final class Renderer: NSObject, MTKViewDelegate {
                 geometry.buildings[MedievalParish.markerPath, default: []] += parish.stones
                 geometry.buildings[MedievalParish.wallPath, default: []] += parish.walls
                 civicPaving.append(parish.paving)
+            }
+            medievalGates = ClassicalFortification.place(towns: livingSettlements, segments: civicRoadSegments,
+                scene: scene, site: site, reserved: classicalHomeClearance, era: .medieval)
+            for gate in medievalGates {
+                let masonry = gate.boxes.map(Self.medievalGateMasonry)
+                geometry.buildings[MedievalParish.wallPath, default: []] += masonry
+                geometry.buildings[Self.medievalGatePath, default: []].append(
+                    InstanceData(model: gate.arch.model, color: SIMD4(1, 1, 1, 0), material: SIMD4(9, 0, 0, 0)))
+                for piece in gate.foundations {
+                    let outline = RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: piece.model)
+                    site.solid.insertFootprint(outline)
+                    classicalHomeClearance.insertFootprint(outline)
+                }
+                for (a, b) in zip(gate.route, gate.route.dropFirst()) {
+                    site.communal.insertFootprint(BronzeLayout.Walk(a: a, b: b).outline)
+                }
             }
             let publicSite = site
             let frontages = MedievalHome.place(in: &geometry, scene: scene, site: &site,
@@ -1180,6 +1199,14 @@ final class Renderer: NSObject, MTKViewDelegate {
             .flatMap { batch, bounds in
                 readInstances(batch).map { RiverPlacement.transformed(bounds, by: $0.model) }
             }
+    }
+
+    static func medievalGateMasonry(_ piece: InstanceData) -> InstanceData {
+        // The repeating ashlar's length lies on its local X axis.
+        // Swap X and Z without changing the validated foundation rectangle.
+        let columns = piece.model.columns
+        let model = simd_float4x4(columns: (columns.2, columns.1, -columns.0, columns.3))
+        return InstanceData(model: model, color: SIMD4(1, 1, 1, 0), material: SIMD4(9, 0, 0, 0))
     }
 
     func submittedGate(_ gate: ClassicalFortification.Gate) -> (boxes: [InstanceData], arch: InstanceData?) {
