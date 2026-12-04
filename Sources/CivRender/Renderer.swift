@@ -160,6 +160,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     static let medievalGatePath = "variants/medieval-gate-vault"
     private(set) var medievalGates: [ClassicalFortification.Gate] = []
     private(set) var medievalParishes: [MedievalParish.Placement] = []
+    private(set) var medievalQuay: MedievalQuay.Landing?
     private(set) var medievalFarms: [MedievalFarm.Holding] = []
     private(set) var medievalAccess: [MedievalPublicSpace.Access] = []
     private(set) var medievalReferenceStage: MedievalReference.Stage?
@@ -934,6 +935,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         medievalParishes = []
         medievalGates = []
         medievalFarms = []
+        medievalQuay = nil
         if simulation.era == .medieval {
             let trees = renderedTreeOrigins()
             var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
@@ -983,6 +985,23 @@ final class Renderer: NSObject, MTKViewDelegate {
             civicPaving.append(farms.paths)
             do { try scene.rebuildMedievalFields(farms.fields) }
             catch { NSLog("Evolving: Medieval field mesh failed — \(error)") }
+            var coastalStreets = scene.activityStreets
+            coastalStreets.insert(civicPaving.mask)
+            var coastalClearance = classicalHomeClearance
+            coastalClearance.insert(site.communal)
+            medievalQuay = MedievalQuay.place(towns: livingSettlements, scene: scene, site: site,
+                                              streets: coastalStreets, reserved: coastalClearance)
+            if let quay = medievalQuay {
+                geometry.buildings[MedievalQuay.storePath, default: []].append(quay.storehouse)
+                geometry.buildings[MedievalQuay.coasterPath, default: []].append(quay.coaster)
+                geometry.boxes += quay.port.deckSupports + quay.cargo + [quay.mooring]
+                classicalHomeClearance.insertFootprint(quay.port.store)
+                for cargo in quay.cargo {
+                    classicalHomeClearance.insertFootprint(
+                        RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: cargo.model))
+                }
+                civicPaving.append(quay.port.paving)
+            }
         }
         medievalReferenceStage = nil
         if MedievalReference.enabled, simulation.seed == 1, simulation.year == 3510,
@@ -997,7 +1016,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         catch { NSLog("Evolving: Classical approach paving failed — \(error)") }
         do { try scene.rebuildClassicalAqueducts(classicalWaterSupplies) }
         catch { NSLog("Evolving: Classical aqueducts failed — \(error)") }
-        do { try scene.rebuildClassicalLanding(classicalPort) }
+        do { try scene.rebuildClassicalLanding(classicalPort ?? medievalQuay?.port) }
         catch { NSLog("Evolving: Classical landing failed — \(error)") }
         boxBatch.update(geometry.boxes, device: context.device)
         gableBatch.update(geometry.gables, device: context.device)
@@ -1199,7 +1218,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         geometry.cones = readInstances(coneBatch)
         geometry.arches = readInstances(archBatch)
         geometry.gables = readInstances(gableBatch)
-        let piles = classicalPort?.piles ?? []
+        let piles = classicalPort?.piles ?? medievalQuay?.port.piles ?? []
         return piles.filter { pile in geometry.boxes.contains { $0.model == pile.model } }.count
     }
 

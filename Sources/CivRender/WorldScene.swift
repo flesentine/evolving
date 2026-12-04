@@ -182,7 +182,8 @@ final class WorldScene {
         boatSailMesh = try Mesh(device: context.device, vertices: Geometry.boatSail())
 
         var loaded: [(path: String, mesh: Mesh)] = []
-        let medievalPaths = MedievalHome.allCases.map(\.path) + MedievalParish.paths + [Renderer.medievalGatePath, MedievalFarm.path]
+        let medievalProps = [Renderer.medievalGatePath, MedievalFarm.path] + MedievalQuay.paths
+        let medievalPaths = MedievalHome.allCases.map(\.path) + MedievalParish.paths + medievalProps
         for path in BuildingCatalog.allPaths + NeolithicReference.paths + ClassicalReference.paths + medievalPaths {
             guard let asset = try? CivMesh.load(named: path + ".civmesh"),
                   let mesh = try? Mesh(device: context.device,
