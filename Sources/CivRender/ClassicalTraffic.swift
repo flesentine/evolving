@@ -51,11 +51,17 @@ enum ClassicalTraffic {
             return ((advance - back) * length, t >= seconds + 1.7)
         }
 
-        func pose(distance run: Float) -> simd_float4x4? {
-            let a = position(max(0, run - 0.33 / metres))
-            let b = position(min(length, run + 0.33 / metres))
-            let forward = simd_normalize(b - a)
-            return ClassicalTraffic.support(at: position(run), forward: forward, on: surfaces)
+        func pose(distance run: Float, supportReserveMetres: Float = 0) -> simd_float4x4? {
+            let forward: SIMD2<Float>
+            if points.count == 2 {
+                forward = simd_normalize(points[1] - points[0])
+            } else {
+                let a = position(max(0, run - 0.33 / metres))
+                let b = position(min(length, run + 0.33 / metres))
+                forward = simd_normalize(b - a)
+            }
+            return ClassicalTraffic.support(at: position(run), forward: forward, on: surfaces,
+                                            supportReserveMetres: supportReserveMetres)
         }
 
         private func position(_ run: Float) -> SIMD2<Float> {
@@ -187,8 +193,28 @@ enum ClassicalTraffic {
         return RiverPlacement.transformed([lo, SIMD2(hi.x, lo.y), hi, SIMD2(lo.x, hi.y)], by: model)
     }
 
+    /// The loaded cart and every draft gait, padded by 55 mm in authored metres.
+    private static let draftBounds: [SIMD2<Float>] = {
+        var points = Geometry.cart(withOx: false).map(\.position)
+        for pose in gait {
+            if let asset = try? CivMesh.load(named: pose.path + ".civmesh") {
+                points += asset.vertices.map { NeolithicPeople.xyz(draft * SIMD4($0.position, 1)) }
+            }
+        }
+        let xz = points.map { SIMD2($0.x, $0.z) }
+        let margin = SIMD2<Float>(repeating: 0.055)
+        let lo = xz.reduce(SIMD2<Float>(repeating: .infinity)) { simd_min($0, $1) } - margin
+        let hi = xz.reduce(SIMD2<Float>(repeating: -.infinity)) { simd_max($0, $1) } + margin
+        return [lo, SIMD2(hi.x, lo.y), hi, SIMD2(lo.x, hi.y)]
+    }()
+
+    static func draftFootprint(_ model: simd_float4x4) -> [SIMD2<Float>] {
+        RiverPlacement.transformed(draftBounds, by: model)
+    }
+
     private static func support(at point: SIMD2<Float>, forward: SIMD2<Float>,
-                                on surfaces: [FieldSurface.Mask]) -> simd_float4x4? {
+                                on surfaces: [FieldSurface.Mask],
+                                supportReserveMetres: Float) -> simd_float4x4? {
         let side = SIMD2(forward.y, -forward.x)
         func grade(x: Float, z: Float) -> Float? {
             ClassicalPaving.height(point + (side * x + forward * z) * cartScale, in: surfaces)
@@ -202,7 +228,7 @@ enum ClassicalTraffic {
         let axle = [SIMD3<Float>(-0.36, 0, 0), SIMD3<Float>(0.36, 0, 0)]
         guard !draftSoles.isEmpty, (axle + draftSoles).allSatisfy({ foot in
             guard let y = grade(x: foot.x, z: foot.z) else { return false }
-            return abs(y - (base + dyX * foot.x + dyZ * foot.z)) <= 0.09 / metres
+            return abs(y - (base + dyX * foot.x + dyZ * foot.z)) <= (0.09 - supportReserveMetres) / metres
         }) else { return nil }
         return simd_float4x4(columns: (SIMD4(side.x * cartScale, dyX, side.y * cartScale, 0),
             SIMD4(0, cartScale, 0, 0), SIMD4(forward.x * cartScale, dyZ, forward.y * cartScale, 0),

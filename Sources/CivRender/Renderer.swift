@@ -160,6 +160,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     static let medievalGatePath = "variants/medieval-gate-vault"
     private(set) var medievalGates: [ClassicalFortification.Gate] = []
     private(set) var medievalParishes: [MedievalParish.Placement] = []
+    private(set) var medievalTraffic = ClassicalTraffic.Plan()
     private(set) var medievalPeople: [MedievalPeople.Routine] = []
     private(set) var medievalProps: [MedievalProps.Item] = []
     private(set) var medievalQuay: MedievalQuay.Landing?
@@ -1044,6 +1045,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             seed: simulation.seed, occupied: classicalHomeClearance)
         for worker in classicalPeople { classicalHomeClearance.insertFootprint(worker.clearance) }
         medievalPeople = []
+        medievalTraffic = ClassicalTraffic.Plan()
         if simulation.era == .medieval {
             let trees = renderedTreeOrigins()
             var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
@@ -1054,6 +1056,9 @@ final class Renderer: NSObject, MTKViewDelegate {
                 quay: medievalQuay, scene: scene, site: site, seed: simulation.seed,
                 occupied: classicalHomeClearance)
             for worker in medievalPeople { classicalHomeClearance.insertFootprint(worker.clearance) }
+            medievalTraffic = MedievalTraffic.plan(farms: medievalFarms, access: medievalAccess, quay: medievalQuay,
+                scene: scene, site: site, seed: simulation.seed, occupied: classicalHomeClearance)
+            for outline in medievalTraffic.cart?.swept ?? [] { classicalHomeClearance.insertFootprint(outline) }
         }
         classicalTraffic = ClassicalTraffic.Plan()
         var arena: ClassicalAmphitheatre.Plan?
@@ -1954,7 +1959,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                                         isCart: false,
                                         bridgeRoute: candidate.3))
             }
-        } else if era.rawValue >= Era.bronze.rawValue && era != .classical {
+        } else if era.rawValue >= Era.bronze.rawValue && era != .classical && era != .medieval {
             var candidates: [(SIMD2<Float>, SIMD2<Float>, Float, RoadBridge.DrivePath?)] = []
             for (segmentID, segment) in segments.enumerated() {
                 guard segment.points.count >= 2,
@@ -2085,8 +2090,10 @@ final class Renderer: NSObject, MTKViewDelegate {
                 }
             }
         }
-        if Era.at(reviewYear) == .classical {
-            let body = classicalTraffic.cart?.pose(at: time).map {
+        let era = Era.at(reviewYear)
+        if era == .classical || era == .medieval {
+            let traffic = era == .medieval ? medievalTraffic : classicalTraffic
+            let body = traffic.cart?.pose(at: time).map {
                 InstanceData(model: $0, color: SIMD4(1, 1, 1, 0))
             }
             classicalCartBatch?.update(body.map { [$0] } ?? [], device: context.device)
@@ -2402,15 +2409,15 @@ final class Renderer: NSObject, MTKViewDelegate {
         personLegBatch.update(legs, device: context.device)
         personArmBatch.update(arms, device: context.device)
 
-        let era = Era.at(reviewYear)
-        if era == .neolithic || era == .bronze || era == .classical {
+        if era == .neolithic || era == .bronze || era == .classical || era == .medieval {
             let placements: [NeolithicLivestock.Placement]
             switch era {
             case .neolithic: placements = neolithicHerds.flatMap { $0.placements(at: time, in: scene) }
             case .bronze: placements = bronzeHerds.flatMap { $0.placements(at: time, in: scene) }
             default:
-                let pasture = classicalTraffic.herds.map { $0.placement(at: time, in: scene) }
-                let ox = classicalTraffic.cart?.ox(at: time)
+                let traffic = era == .medieval ? medievalTraffic : classicalTraffic
+                let pasture = traffic.herds.map { $0.placement(at: time, in: scene) }
+                let ox = traffic.cart?.ox(at: time)
                 placements = pasture + (ox.map { [$0] } ?? [])
             }
             let byPose = Dictionary(grouping: placements, by: { $0.pose.index })
@@ -2767,9 +2774,14 @@ final class Renderer: NSObject, MTKViewDelegate {
         return readInstances(batch)
     }
 
+    func submittedMedievalCart() -> [InstanceData] {
+        guard Era.at(reviewYear) == .medieval, let batch = classicalCartBatch else { return [] }
+        return readInstances(batch)
+    }
+
     func submittedLivestock(_ pose: NeolithicLivestock.Pose) -> [InstanceData] {
         let era = Era.at(reviewYear)
-        guard buildingAtlas != nil, era == .neolithic || era == .bronze || era == .classical,
+        guard buildingAtlas != nil, era == .neolithic || era == .bronze || era == .classical || era == .medieval,
               let batch = livestockBatches.first(where: { $0.0 == pose })?.1 else { return [] }
         return readInstances(batch)
     }
@@ -3734,7 +3746,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             draw(batch.mesh, with: encoder, instances: batch.count)
         }
 
-        if Era.at(reviewYear) == .classical, let batch = classicalCartBatch, batch.count > 0 {
+        if [.classical, .medieval].contains(Era.at(reviewYear)), let batch = classicalCartBatch, batch.count > 0 {
             encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
             draw(batch.mesh, with: encoder, instances: batch.count)
         }
@@ -3760,7 +3772,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                     draw(batch.mesh, with: encoder, instances: batch.count)
                 }
             }
-            if era == .neolithic || era == .bronze || era == .classical {
+            if era == .neolithic || era == .bronze || era == .classical || era == .medieval {
                 for (_, batch) in livestockBatches where batch.count > 0 {
                     encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                     draw(batch.mesh, with: encoder, instances: batch.count)

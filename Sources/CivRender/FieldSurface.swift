@@ -121,6 +121,12 @@ enum FieldSurface {
             height(at: point) != nil
         }
 
+        /// Require submitted upward faces across a compact footprint.
+        func coversFootprint(_ points: [SIMD2<Float>]) -> Bool {
+            let polygon = points.map(FieldSurface.projection)
+            return FieldSurface.cut(polygon, around: nearby(polygon)).isEmpty
+        }
+
         func height(at point: SIMD2<Float>) -> Float? {
             // Give the spatial lookup a nonzero bounds box at triangle edges.
             let half: Float = 0.01 / FieldSurface.metres
