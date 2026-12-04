@@ -38,6 +38,24 @@ enum RiverReview {
         if classicalReference && renderer.classicalReferenceStage == nil {
             throw SnapshotError.write("CLA-01 prototype is unavailable for this saved view")
         }
+        if MedievalReference.enabled && record.seed == 1 && record.year == 3510 {
+            guard let stage = renderer.medievalReferenceStage else {
+                throw SnapshotError.write("MED-01 could not fit a supported Corewatch shop")
+            }
+            let scene = renderer.scene
+            let footprint = RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: stage.foundation.model)
+            let bottom = stage.foundation.model.columns.3.y - stage.foundation.model.columns.1.y * 0.5
+            let metres = RiverGraph.metresPerUnit
+            guard renderer.submittedMedievalReference(stage),
+                  BronzeHome.foundationSamples(footprint).allSatisfy({ scene.renderedTerrainHeight(at: $0) >= bottom }),
+                  ClassicalPaving.connected(stage.approach, on: [scene.activityStreets]),
+                  stage.approach.samples().allSatisfy({ point in
+                      guard let height = scene.activityStreets.height(at: point) else { return false }
+                      return abs(height - scene.renderedTerrainHeight(at: point) - FieldSurface.cropLift) < 0.008 / metres
+                  }) else { throw SnapshotError.write("MED-01 submitted roof, foundation, or paved approach failed") }
+            print("PASS submitted Medieval roof, grounded foundation, and continuous terrain-supported approach")
+            print("Medieval reference centre \(stage.centre.x) \(stage.centre.y) \(stage.centre.z), facing \(stage.forward.x) \(stage.forward.y)")
+        }
         for mode in allPasses ? ["normal", "flat", "wire", "height", "depth", "terrain", "banks"] : ["normal"] {
             renderer.riverReviewMode = mode == "normal" ? "" : mode
             let output = directory.appendingPathComponent(mode + ".png")

@@ -254,6 +254,7 @@ enum FieldSurface {
         let colour: SIMD4<Float>
         let centre: SIMD2<Float>
         let across: SIMD2<Float>
+        var roadWidthMetres: Float? = nil
     }
 
     private static let streetJoinTolerance: Float = 0.03 / metres
@@ -358,6 +359,7 @@ enum FieldSurface {
             let across = patch.across
             let along = SIMD2(-across.y, across.x)
             let colour = patch.colour
+            let roadWidth = patch.roadWidthMetres
             let firstIndex = indices.count
             var footprint: [[Vertex]] = []
 
@@ -384,7 +386,12 @@ enum FieldSurface {
                             for var vertex in patch {
                                 let local = (xz(vertex) - centre) * metres
                                 vertex.position.y += cropLift
-                                vertex.uv = SIMD2(simd_dot(local, across), simd_dot(local, along)) * uvScale
+                                let surface = SIMD2(simd_dot(local, across), simd_dot(local, along))
+                                if let width = roadWidth {
+                                    vertex.uv = surface / width + SIMD2(0.5, 0)
+                                } else {
+                                    vertex.uv = surface * uvScale
+                                }
                                 vertex.color = colour
                                 vertices.append(vertex)
                             }

@@ -157,6 +157,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var neolithicReferenceStage: NeolithicReference.Stage?
     var showsClassicalReference = false
     private(set) var classicalReferenceStage: ClassicalReference.Stage?
+    private(set) var medievalReferenceStage: MedievalReference.Stage?
     var snowOverride: Bool?
 
     /// `auto` cycles the shots; the others pin one framing.
@@ -797,7 +798,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             try scene.rebuildStreets(geometry.streetLines,
                                      color: streetStyle.color * 0.58,
                                      surface: RoadSurface.forStreet(simulation.era), clearance: classicalHomeClearance,
-                                     classical: classical)
+                                     draped: classical || simulation.era == .medieval)
         } catch {
             NSLog("Evolving: street mesh failed — \(error)")
         }
@@ -923,6 +924,13 @@ final class Renderer: NSObject, MTKViewDelegate {
                 geometry.buildings[item.kind.path, default: []].append(item.instance)
                 if item.kind == .stall { classicalHomeClearance.insertFootprint(item.outline) }
             }
+        }
+        medievalReferenceStage = nil
+        if MedievalReference.enabled, simulation.seed == 1, simulation.year == 3510,
+           let town = livingSettlements.first(where: { $0.name == "Corewatch" }),
+           let stage = MedievalReference.stage(&geometry, town: town, scene: scene) {
+            medievalReferenceStage = stage
+            civicPaving.append(stage.paving)
         }
         do { try scene.rebuildClassicalPaving(civicPaving) }
         catch { NSLog("Evolving: Classical paving failed — \(error)") }
@@ -1120,6 +1128,11 @@ final class Renderer: NSObject, MTKViewDelegate {
         return buildingBatches.flatMap { entry in
             readInstances(entry.batch).map { (entry.path, $0) }
         }
+    }
+
+    func submittedMedievalReference(_ stage: MedievalReference.Stage) -> Bool {
+        readInstances(boxBatch).contains { $0.model == stage.foundation.model }
+            && readInstances(gableBatch).contains { $0.model == stage.roof.model && $0.color.w == 0 }
     }
 
     /// Replace the planning arrays with instances read from the draw buffers.

@@ -36,7 +36,7 @@ enum ClassicalPaving {
     }
 
     static func streets(_ lines: [CityBuilder.StreetLine], colour: SIMD3<Float>, scene: WorldScene,
-                        reserved: FieldSurface.Mask) -> MeshData {
+                        reserved: FieldSurface.Mask, material: RoadSurface) -> MeshData {
         let patches = lines.compactMap { line -> FieldSurface.GroundPatch? in
             guard line.points.count >= 2, let a = line.points.first, let b = line.points.last else { return nil }
             let delta = b - a
@@ -45,10 +45,13 @@ enum ClassicalPaving {
             // Both Classical planners emit straight runs with intermediate probes.
             let d = delta / length
             let across = SIMD2(d.y, -d.x)
-            let side = across * max(line.width * 0.5, 0.55 / metres)
+            let halfWidth = max(line.width * 0.5, 0.55 / metres)
+            let side = across * halfWidth
             let join = d * (0.06 / metres)
-            return patch([a - join - side, b + join - side, b + join + side, a - join + side],
-                         centre: a, across: across, colour: colour)
+            return FieldSurface.GroundPatch(
+                outline: [a - join - side, b + join - side, b + join + side, a - join + side],
+                colour: SIMD4(colour, Float(material.rawValue)), centre: a, across: across,
+                roadWidthMetres: material == .cobble ? 2 * halfWidth * metres : nil)
         }
         let mesh = FieldSurface.drapeStreetNetwork(patches, scene: scene, reserved: reserved,
                                                  maximumSlope: 0.44, uvScale: 0.42)

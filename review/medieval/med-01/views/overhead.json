@@ -1,0 +1,24 @@
+{
+  "animationTime": 25,
+  "eye": [
+    -0.11773806769999999,
+    0.070010208,
+    0.15494437332000002
+  ],
+  "fov": 50,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "MED-01 Corewatch overhead",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    -0.11675985135,
+    0.024010208,
+    0.15515196166
+  ],
+  "width": 1440,
+  "year": 3510
+}
