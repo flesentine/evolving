@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.1462316,
+    0.031994056,
+    -0.27189642
+  ],
+  "fov" : 48,
+  "height" : 900,
+  "hour" : 14.1,
+  "precipitation" : 0,
+  "provenance" : "MED-07 strips",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    0.16323444,
+    0.017794056,
+    -0.26435295
+  ],
+  "width" : 1440,
+  "year" : 3510
+}

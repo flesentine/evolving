@@ -160,6 +160,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     static let medievalGatePath = "variants/medieval-gate-vault"
     private(set) var medievalGates: [ClassicalFortification.Gate] = []
     private(set) var medievalParishes: [MedievalParish.Placement] = []
+    private(set) var medievalFarms: [MedievalFarm.Holding] = []
     private(set) var medievalAccess: [MedievalPublicSpace.Access] = []
     private(set) var medievalReferenceStage: MedievalReference.Stage?
     var snowOverride: Bool?
@@ -932,6 +933,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         medievalAccess = []
         medievalParishes = []
         medievalGates = []
+        medievalFarms = []
         if simulation.era == .medieval {
             let trees = renderedTreeOrigins()
             var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
@@ -969,6 +971,18 @@ final class Renderer: NSObject, MTKViewDelegate {
                                                         frontages: frontages, scene: scene, site: publicSite)
             medievalAccess = publicSpace.access
             civicPaving.append(publicSpace.paving)
+            let farms = MedievalFarm.place(towns: livingSettlements, streetLines: geometry.streetLines,
+                seed: simulation.seed, year: simulation.year, scene: scene, site: site,
+                streets: scene.activityStreets, civic: civicPaving.mask)
+            medievalFarms = farms.holdings
+            geometry.buildings[MedievalFarm.path] = farms.holdings.map(\.barn)
+            for farm in farms.holdings {
+                let barn = RiverPlacement.transformed(RiverPlacement.authoredBounds(MedievalFarm.path), by: farm.barn.model)
+                classicalHomeClearance.insertFootprint(barn)
+            }
+            civicPaving.append(farms.paths)
+            do { try scene.rebuildMedievalFields(farms.fields) }
+            catch { NSLog("Evolving: Medieval field mesh failed — \(error)") }
         }
         medievalReferenceStage = nil
         if MedievalReference.enabled, simulation.seed == 1, simulation.year == 3510,

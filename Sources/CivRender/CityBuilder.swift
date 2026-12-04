@@ -730,7 +730,9 @@ enum CityBuilder {
         }
 
         let fieldsStart = geometry.fields.count
-        appendFields(s, all: all, era: era, year: year, terrain: terrain, seed: seed, into: &geometry)
+        if era != .medieval {
+            appendFields(s, all: all, era: era, year: year, terrain: terrain, seed: seed, into: &geometry)
+        }
         let stallRoutes = era.rawValue > Era.classical.rawValue
             ? appendStalls(s, terrain: terrain, seed: seed, river: river, into: &geometry) : []
         let routes: [(SIMD2<Float>, SIMD2<Float>)]

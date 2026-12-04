@@ -112,7 +112,7 @@ enum ClassicalTransitionCheck {
             riverField: scene.riverField, renderedGround: scene.renderedTerrainHeight(at:),
             renderedTint: scene.renderedTerrainTint(at:))
         let uploaded = Dictionary(grouping: renderer.submittedBuildings(), by: \.path)
-        let medievalPaths = Set(MedievalHome.allCases.map(\.path) + MedievalParish.paths + [Renderer.medievalGatePath])
+        let medievalPaths = Set(MedievalHome.allCases.map(\.path) + MedievalParish.paths + [Renderer.medievalGatePath, MedievalFarm.path])
         for path in scene.buildingMeshes.map(\.path) {
             if medievalPaths.contains(path) {
                 let bounds = RiverPlacement.authoredBounds(path)
