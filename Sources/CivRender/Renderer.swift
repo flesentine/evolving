@@ -1130,11 +1130,6 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
     }
 
-    func submittedMedievalReference(_ stage: MedievalReference.Stage) -> Bool {
-        readInstances(boxBatch).contains { $0.model == stage.foundation.model }
-            && readInstances(gableBatch).contains { $0.model == stage.roof.model && $0.color.w == 0 }
-    }
-
     /// Replace the planning arrays with instances read from the draw buffers.
     /// Waterfront piles can stand in the sea. Keep them in the box array so
     /// the river footprint check still rejects a pile placed in a river mouth.
