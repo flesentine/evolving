@@ -1,4 +1,5 @@
 import Foundation
+import simd
 
 /// Replay a portable view through the production renderer, then isolate each
 /// contributing layer without rebuilding a diagnostic-only water surface.
@@ -37,6 +38,35 @@ enum RiverReview {
         renderer.updateScene(simulation)
         if classicalReference && renderer.classicalReferenceStage == nil {
             throw SnapshotError.write("CLA-01 prototype is unavailable for this saved view")
+        }
+        if MedievalReference.enabled && record.seed == 1 && record.year == 3510 {
+            guard let stage = renderer.medievalReferenceStage else {
+                throw SnapshotError.write("MED-01 could not fit a supported Corewatch shop")
+            }
+            let scene = renderer.scene
+            guard renderer.submittedBuildings().contains(where: {
+                $0.path == MedievalReference.shopPath && $0.instance.model == stage.shop.model
+            }), let mesh = scene.buildingMeshes.first(where: { $0.path == MedievalReference.shopPath })?.mesh else {
+                throw SnapshotError.write("MED-02 authored shop was not submitted")
+            }
+            let vertexBuffer = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
+            let vertices = Array(UnsafeBufferPointer(start: vertexBuffer, count: mesh.vertexCount))
+            guard let base = vertices.map(\.position.y).min(), base < 0 else {
+                throw SnapshotError.write("MED-02 shop has no buried foundation")
+            }
+            let localFoot = RiverPlacement.bounds(vertices.filter { $0.position.y == base })
+            let footprint = RiverPlacement.transformed(localFoot, by: stage.shop.model)
+            let bottom = (stage.shop.model * SIMD4(0, base, 0, 1)).y
+            let metres = RiverGraph.metresPerUnit
+            guard footprint.count == 4,
+                  BronzeHome.foundationSamples(footprint).allSatisfy({ scene.renderedTerrainHeight(at: $0) >= bottom }),
+                  ClassicalPaving.connected(stage.approach, on: [scene.activityStreets]),
+                  stage.approach.samples().allSatisfy({ point in
+                      guard let height = scene.activityStreets.height(at: point) else { return false }
+                      return abs(height - scene.renderedTerrainHeight(at: point) - FieldSurface.cropLift) < 0.008 / metres
+                  }) else { throw SnapshotError.write("MED-01 submitted roof, foundation, or paved approach failed") }
+            print("PASS submitted Medieval .civmesh, grounded foundation, and continuous terrain-supported approach")
+            print("Medieval reference centre \(stage.centre.x) \(stage.centre.y) \(stage.centre.z), facing \(stage.forward.x) \(stage.forward.y)")
         }
         for mode in allPasses ? ["normal", "flat", "wire", "height", "depth", "terrain", "banks"] : ["normal"] {
             renderer.riverReviewMode = mode == "normal" ? "" : mode

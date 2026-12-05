@@ -35,6 +35,8 @@ enum ClassicalWaterfront {
         let piles: [InstanceData]
         let paving: ClassicalPaving.MeshData
         let deck: ClassicalPaving.MeshData
+        let deckSupports: [InstanceData]
+        let warehouseModel: simd_float4x4
     }
 
     static func shores(for town: Settlement, scene: WorldScene) -> [Shore] {
@@ -146,13 +148,13 @@ enum ClassicalWaterfront {
     }
 
     static func place(towns: [Settlement], scene: WorldScene, site: BronzeLayout.Site,
-                      streets: FieldSurface.Mask, clearance: FieldSurface.Mask) -> Port? {
+                      streets: FieldSurface.Mask, clearance: FieldSurface.Mask, era: Era = .classical) -> Port? {
         let fields = FieldSurface.Mask(mesh: scene.fieldMesh)
         for town in towns.sorted(by: { $0.id < $1.id }) where town.population >= 100 {
             for shore in shores(for: town, scene: scene) {
                 guard let survey = try? survey(shore, scene: scene),
                       let port = fit(survey, town: town, scene: scene, site: site, streets: streets,
-                                     fields: fields, clearance: clearance) else { continue }
+                                     fields: fields, clearance: clearance, era: era) else { continue }
                 return port
             }
         }
@@ -160,7 +162,8 @@ enum ClassicalWaterfront {
     }
 
     private static func fit(_ survey: Survey, town: Settlement, scene: WorldScene, site: BronzeLayout.Site,
-                            streets: FieldSurface.Mask, fields: FieldSurface.Mask, clearance: FieldSurface.Mask) -> Port? {
+                            streets: FieldSurface.Mask, fields: FieldSurface.Mask,
+                            clearance: FieldSurface.Mask, era: Era) -> Port? {
         let shore = survey.shore
         let dir = shore.outward, side = shore.side
         let root = survey.root
@@ -182,7 +185,13 @@ enum ClassicalWaterfront {
         let centre = SIMD2(town.x, town.z)
         let inward = simd_normalize(centre - apronCentre)
         let lateral = SIMD2(-inward.y, inward.x)
-        let apronPatch = ClassicalPaving.patch(apron, centre: apronCentre, across: side, colour: stone)
+        let apronPatch: FieldSurface.GroundPatch
+        if era == .medieval {
+            apronPatch = .init(outline: apron, colour: SIMD4(0.48, 0.41, 0.31, Float(RoadSurface.gravel.rawValue)),
+                               centre: apronCentre, across: side)
+        } else {
+            apronPatch = ClassicalPaving.patch(apron, centre: apronCentre, across: side, colour: stone)
+        }
         let apronToDeck = BronzeLayout.Walk(a: apronCentre, b: root + dir * (1.5 / metres))
         let storeOffsets: [Float] = [0, 1.4, 2.8]
         for (offset, sign) in storeOffsets.flatMap({ offset in [Float(-1), 1].map { (offset, $0) } }) {
@@ -217,9 +226,17 @@ enum ClassicalWaterfront {
                     let paving = ClassicalPaving.drape([apronPatch, doorPatch, ClassicalPaving.path(route)],
                                                         scene: scene, streets: streets, reserved: obstacle)
                     let paved = [paving.mask, streets, site.roads]
-                    guard ClassicalPaving.connected(route, on: paved), ClassicalPaving.connected(doorway, on: paved),
-                          ClassicalPaving.connected(apronToDeck, on: paved + [quay.mesh.mask])
-                    else { continue }
+                    func connected(_ walk: BronzeLayout.Walk, on surfaces: [FieldSurface.Mask]) -> Bool {
+                        if era != .medieval { return ClassicalPaving.connected(walk, on: surfaces) }
+                        let heading = simd_normalize(walk.b - walk.a)
+                        let cross = SIMD2(heading.y, -heading.x)
+                        return [Float(-0.28), 0, 0.28].allSatisfy { shift in
+                            let offset = cross * (shift / metres)
+                            return ClassicalPaving.connected(.init(a: walk.a + offset, b: walk.b + offset), on: surfaces)
+                        }
+                    }
+                    guard connected(route, on: paved), connected(doorway, on: paved),
+                          connected(apronToDeck, on: paved + [quay.mesh.mask]) else { continue }
                     let warehouse = storehouse(storeCentre, facing: -side * sign, base: low, grade: high)
                     let floor = high + 0.09 / metres
                     guard let threshold = ClassicalPaving.height(doorway.a, in: paved),
@@ -238,7 +255,11 @@ enum ClassicalWaterfront {
                                                 b: survey.tip + dir * (24 / metres))
                     return Port(survey: survey, berth: berth, route: route, doorway: doorway,
                                 store: store, apron: apron, boxes: quay.boxes + warehouse.boxes + step,
-                                roof: warehouse.roof, piles: quay.piles, paving: paving, deck: quay.mesh)
+                                roof: warehouse.roof, piles: quay.piles, paving: paving, deck: quay.mesh,
+                                deckSupports: quay.boxes + step,
+                                warehouseModel: translation(SIMD3(storeCentre.x, floor, storeCentre.y))
+                                    * rotationY(atan2(-side.x * sign, -side.y * sign))
+                                    * scaleMatrix(SIMD3(repeating: 1 / metres)))
                 }
             }
         }

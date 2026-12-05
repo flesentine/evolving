@@ -1,0 +1,3 @@
+view	year	viewport	baseline_first_s	candidate_first_s	startup_delta_pct	baseline_frames	candidate_frames	baseline_fps	candidate_fps	fps_delta_pct
+inland	4900.0	2560x1600	3.962103	3.276583	-17.3	1810	2332	30.163	38.853	28.81
+port	4250.0	2560x1600	3.872894	3.025005	-21.89	1800	2297	29.993	38.258	27.56

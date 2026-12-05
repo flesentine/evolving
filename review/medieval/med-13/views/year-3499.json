@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.20577051,
+    0.03218788,
+    -0.015444675
+  ],
+  "fov" : 48,
+  "height" : 900,
+  "hour" : 14.1,
+  "precipitation" : 0,
+  "provenance" : "CLA-13 wall at Beladale",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.20102857,
+    0.02496788,
+    -3.3179764e-05
+  ],
+  "width" : 1440,
+  "year" : 3499
+}

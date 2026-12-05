@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    -0.15756182,
+    0.03286989,
+    0.11436315
+  ],
+  "fov" : 47,
+  "height" : 900,
+  "hour" : 14.1,
+  "precipitation" : 0,
+  "provenance" : "MED-03 merchant-house-street",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    -0.17662284,
+    0.024169892,
+    0.11747407
+  ],
+  "width" : 1440,
+  "year" : 3510
+}

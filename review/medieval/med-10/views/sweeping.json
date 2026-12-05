@@ -1,0 +1,24 @@
+{
+  "animationTime" : 1.1414055,
+  "eye" : [
+    -0.1088416,
+    0.025583528,
+    0.16894959
+  ],
+  "fov" : 38,
+  "height" : 800,
+  "hour" : 13.6,
+  "precipitation" : 0,
+  "provenance" : "MED-10 sweeping",
+  "schemaVersion" : 1,
+  "season" : 0.63,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    -0.11288528,
+    0.023783527,
+    0.17258947
+  ],
+  "width" : 1280,
+  "year" : 4250
+}

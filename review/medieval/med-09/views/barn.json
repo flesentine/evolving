@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    -0.10805193,
+    0.02624339,
+    0.16599926
+  ],
+  "fov" : 51,
+  "height" : 900,
+  "hour" : 9.5,
+  "precipitation" : 0,
+  "provenance" : "MED-09 barn",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    -0.113210335,
+    0.023093246,
+    0.17103821
+  ],
+  "width" : 1440,
+  "year" : 3510
+}

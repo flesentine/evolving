@@ -45,6 +45,17 @@ func usage() -> Never {
       civheadless classicalgatecheck <directory>
       civheadless classicalaqueductcheck <directory>
       civheadless classicalwaterfrontcheck <directory> <seed> <year>
+      civheadless medievalhouses <directory>
+      civheadless medievalspaces <directory>
+      civheadless medievalparish <directory>
+      civheadless medievalgates <directory>
+      civheadless medievalfarms <directory>
+      civheadless medievalquay <directory>
+      civheadless medievaltransition <directory> [seed]
+      civheadless medievalmanor <directory> [seed]
+      civheadless medievaltraffic <directory> [seed] [year]
+      civheadless medievalpeople <directory>
+      civheadless medievalprops <directory>
       civheadless classicaltransitioncheck <directory> <seed>
       civheadless classicalarenacheck <directory> <seed> <year>
       civheadless classicaltrafficcheck <directory> <seed> <year>
@@ -333,6 +344,77 @@ case "neolithichouses":
     do {
         try NeolithicHouseCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
     } catch { fail("NEO-03 house check failed — \(error)") }
+
+case "medievaltransition":
+    guard (3...4).contains(arguments.count) else { usage() }
+    let seed = arguments.count > 3 ? UInt64(arguments[3]) ?? 1 : 1
+    do {
+        try MedievalTransitionCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true), seed: seed)
+    } catch { fail("MED-13 transition check failed — \(error.localizedDescription)") }
+
+case "medievalmanor":
+    guard (3...4).contains(arguments.count) else { usage() }
+    let seed = arguments.count > 3 ? UInt64(arguments[3]) ?? 1 : 1
+    do {
+        try MedievalManorCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true), seed: seed)
+    } catch { fail("MED-12 manor check failed — \(error.localizedDescription)") }
+
+case "medievaltraffic":
+    guard (3...5).contains(arguments.count) else { usage() }
+    let seed = arguments.count > 3 ? UInt64(arguments[3]) ?? 1 : 1
+    let year = arguments.count > 4 ? Float(arguments[4]) ?? 4250 : 4250
+    do {
+        try MedievalTrafficCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                     seed: seed, year: year)
+    } catch { fail("MED-11 traffic check failed — \(error.localizedDescription)") }
+
+case "medievalpeople":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try MedievalPeopleCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("MED-10 work loop check failed — \(error.localizedDescription)") }
+
+case "medievalprops":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try MedievalPropsCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("MED-09 prop check failed — \(error.localizedDescription)") }
+
+case "medievalquay":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try MedievalQuayCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("MED-08 quay check failed — \(error.localizedDescription)") }
+
+case "medievalfarms":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try MedievalFarmCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("MED-07 farm check failed — \(error.localizedDescription)") }
+
+case "medievalgates":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try MedievalGateCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("MED-06 gate check failed — \(error.localizedDescription)") }
+
+case "medievalparish":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try MedievalParishCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("MED-05 parish check failed — \(error.localizedDescription)") }
+
+case "medievalspaces":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try MedievalSpaceCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("MED-04 public space check failed — \(error.localizedDescription)") }
+
+case "medievalhouses":
+    guard arguments.count == 3 else { usage() }
+    do {
+        try MedievalHouseCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
+    } catch { fail("MED-03 house check failed — \(error.localizedDescription)") }
 
 case "classicaltransitioncheck":
     guard arguments.count == 4, let seed = UInt64(arguments[3]) else { usage() }

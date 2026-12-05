@@ -22,14 +22,15 @@ enum ClassicalFortification {
     enum Rejection: Error { case road, bank, tower, wing }
 
     static func place(towns: [Settlement], segments: [RoadBuilder.Segment], scene: WorldScene,
-                      site: BronzeLayout.Site, reserved: FieldSurface.Mask) -> [Gate] {
-        let eligible = towns.filter { $0.population > 300 }.sorted { $0.id < $1.id }
+                      site: BronzeLayout.Site, reserved: FieldSurface.Mask, era: Era = .classical) -> [Gate] {
+        let minimumPopulation: Float = era == .medieval ? 350 : 300
+        let eligible = towns.filter { $0.population > minimumPopulation }.sorted { $0.id < $1.id }
         let fields = FieldSurface.Mask(mesh: scene.fieldMesh)
         var site = site
         var gates: [Gate] = []
         for town in eligible {
             if let gate = fit(town, towns: towns, segments: segments, scene: scene, site: site,
-                              fields: fields, reserved: reserved) {
+                              fields: fields, reserved: reserved, era: era, earlierGates: gates) {
                 gates.append(gate)
                 for piece in gate.foundations {
                     site.solid.insertFootprint(RiverPlacement.transformed(RiverPlacement.unitBoxBounds,
@@ -42,36 +43,47 @@ enum ClassicalFortification {
 
     private static func fit(_ town: Settlement, towns: [Settlement], segments: [RoadBuilder.Segment],
                             scene: WorldScene, site: BronzeLayout.Site, fields: FieldSurface.Mask,
-                            reserved: FieldSurface.Mask) -> Gate? {
+                            reserved: FieldSurface.Mask, era: Era, earlierGates: [Gate]) -> Gate? {
         let origin = SIMD2(town.x, town.z)
         let radius = CityBuilder.cityRadius(town.population)
         let neighbours = towns.filter { $0.id != town.id }.map { SIMD2($0.x, $0.z) }
         let limit = radius + 52 / metres
+        let search: Float = era == .medieval ? 93 : 65
+        let fractions: [Float] = era == .medieval ? [0.5, 0.25, 0.75] : [0.5]
+        // Give neighbouring towns room for their separate approaches even
+        // where both reach the same road segment.
+        let separation = 38 / metres
         for segment in segments where segment.from == town.id || segment.to == town.id {
             let path = WorldScene.roadPath(segment, field: scene.riverField)
             let ordered = segment.from == town.id ? path : Array(path.reversed())
             guard let start = ordered.first else { continue }
             for i in ordered.indices.dropLast() {
                 let a = ordered[i], b = ordered[i + 1]
-                if simd_distance(a, start) > 65 / metres { break }
+                if simd_distance(a, start) > search / metres { break }
                 let delta = b - a
                 guard simd_length(delta) > 0.4 / metres else { continue }
                 let outward = simd_normalize(delta)
-                let centre = (a + b) * 0.5
-                let offset = centre - origin
-                let distance = simd_length(offset)
-                guard distance >= radius * 0.65, distance <= limit,
-                      neighbours.allSatisfy({ simd_distance(centre, $0) >= distance + 3 / metres }),
-                      simd_dot(outward, offset) >= distance * 0.58 else { continue }
-                let inside = reach(centre, along: ordered[...i].reversed())
-                let outside = reach(centre, along: ordered[(i + 1)...])
-                guard let inside, let outside else { continue }
-                let route = Array(inside.reversed()) + [centre] + outside
-                let width = Renderer.roadStyle(for: .classical).width * segment.widthScale
-                if var gate = try? gatehouse(town: town.id, centre: centre, outward: outward, roadWidth: width,
-                                              route: route, scene: scene, site: site, fields: fields, reserved: reserved) {
-                    gate.townRoad = Array(ordered[...i]) + [centre]
-                    return gate
+                for fraction in fractions {
+                    let centre = era == .medieval ? a + delta * fraction : (a + b) * 0.5
+                    let offset = centre - origin
+                    let distance = simd_length(offset)
+                    guard distance >= radius * 0.65, distance <= limit,
+                          neighbours.allSatisfy({ simd_distance(centre, $0) >= distance + 3 / metres }),
+                          simd_dot(outward, offset) >= distance * 0.58,
+                          (era != .medieval || earlierGates.allSatisfy({
+                              simd_distance(centre, $0.centre) >= separation
+                          })) else { continue }
+                    let inside = reach(centre, along: ordered[...i].reversed())
+                    let outside = reach(centre, along: ordered[(i + 1)...])
+                    guard let inside, let outside else { continue }
+                    let route = Array(inside.reversed()) + [centre] + outside
+                    let width = Renderer.roadStyle(for: era).width * segment.widthScale
+                    if var gate = try? gatehouse(town: town.id, centre: centre, outward: outward, roadWidth: width,
+                                                  route: route, scene: scene, site: site, fields: fields,
+                                                  reserved: reserved, era: era) {
+                        gate.townRoad = Array(ordered[...i]) + [centre]
+                        return gate
+                    }
                 }
             }
         }
@@ -98,7 +110,8 @@ enum ClassicalFortification {
 
     static func gatehouse(town: Int32, centre: SIMD2<Float>, outward: SIMD2<Float>,
                           roadWidth: Float, route: [SIMD2<Float>], scene: WorldScene,
-                          site: BronzeLayout.Site, fields: FieldSurface.Mask, reserved: FieldSurface.Mask) throws -> Gate {
+                          site: BronzeLayout.Site, fields: FieldSurface.Mask, reserved: FieldSurface.Mask,
+                          era: Era = .classical) throws -> Gate {
         let across = SIMD2(-outward.y, outward.x)
         let width = max(3.6 / metres, roadWidth + 1.3 / metres)
         let span = rectangle(centre, along: across, length: width, depth: 3.8 / metres)
@@ -107,11 +120,13 @@ enum ClassicalFortification {
               site.river?.intersectsFootprint(span, margin: 0.7 / metres) != true,
               BronzeHome.foundationSamples(span).allSatisfy(site.dry) else { throw Rejection.bank }
 
+        let maximumFoundationRelief: Float = era == .medieval ? 1.35 : 1
         var high = -Float.infinity
         for (a, b) in zip(route, route.dropFirst()) {
             let part = BronzeLayout.Walk(a: a, b: b)
             guard ClassicalPaving.connected(part, on: [site.roads]),
                   !site.solid.intersectsFootprint(part.outline),
+                  (era != .medieval || !site.communal.intersectsFootprint(part.outline)),
                   site.river?.intersectsFootprint(part.outline) != true else { throw Rejection.road }
             let direction = simd_normalize(b - a)
             let side = SIMD2(-direction.y, direction.x)
@@ -139,7 +154,7 @@ enum ClassicalFortification {
             let samples = BronzeHome.foundationSamples(outline)
             let y = samples.map(site.ground)
             guard samples.allSatisfy(site.dry), let low = y.min(), let high = y.max(),
-                  high - low <= 1.0 / metres else { return nil }
+                  high - low <= maximumFoundationRelief / metres else { return nil }
             return (low - 0.20 / metres, high)
         }
 

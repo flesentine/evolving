@@ -182,7 +182,10 @@ final class WorldScene {
         boatSailMesh = try Mesh(device: context.device, vertices: Geometry.boatSail())
 
         var loaded: [(path: String, mesh: Mesh)] = []
-        for path in BuildingCatalog.allPaths + NeolithicReference.paths + ClassicalReference.paths {
+        let medievalGoods = MedievalProps.Kind.allCases.map(\.path)
+        let medievalProps = [Renderer.medievalGatePath, MedievalFarm.path, MedievalManor.path] + MedievalQuay.paths + medievalGoods
+        let medievalPaths = MedievalHome.allCases.map(\.path) + MedievalParish.paths + medievalProps
+        for path in BuildingCatalog.allPaths + NeolithicReference.paths + ClassicalReference.paths + medievalPaths {
             guard let asset = try? CivMesh.load(named: path + ".civmesh"),
                   let mesh = try? Mesh(device: context.device,
                                        vertices: asset.vertices,
@@ -796,17 +799,18 @@ final class WorldScene {
                         color: SIMD3<Float>,
                         surface: RoadSurface,
                         clearance: FieldSurface.Mask = FieldSurface.Mask(),
-                        classical: Bool = false) throws {
+                        draped: Bool = false) throws {
         var vertices: [Vertex] = []
         var indices: [UInt32] = []
-        if classical {
+        if draped {
             var reserved = clearance
             reserved.insert(riverBankFootprint)
-            let mesh = ClassicalPaving.streets(lines, colour: color, scene: self, reserved: reserved)
+            let mesh = ClassicalPaving.streets(lines, colour: color, scene: self,
+                                              reserved: reserved, material: surface)
             vertices = mesh.vertices
             indices = mesh.indices
         }
-        for (lineIndex, line) in lines.enumerated() where !classical {
+        for (lineIndex, line) in lines.enumerated() where !draped {
             let path = line.points
             guard path.count >= 2 else { continue }
             let half = max(line.width, 0.0008) * 0.5
@@ -830,7 +834,7 @@ final class WorldScene {
             }
         }
 
-        if !classical { FieldSurface.exclude(clearance, from: &vertices, indices: &indices) }
+        if !draped { FieldSurface.exclude(clearance, from: &vertices, indices: &indices) }
         activityStreets = FieldSurface.Mask()
         guard vertices.count >= 3, indices.count >= 3 else {
             streetMesh = nil
@@ -1017,6 +1021,15 @@ final class WorldScene {
         fieldMesh = fields.indices.isEmpty ? nil : try Mesh(device: device, vertices: fields.vertices,
                                                            indices: fields.indices)
         if recordFootprint { activityFields = FieldSurface.Mask(mesh: fieldMesh) }
+    }
+
+    func rebuildMedievalFields(_ fields: ClassicalPaving.MeshData) throws {
+        fieldMesh = nil
+        activityFields = FieldSurface.Mask()
+        guard !fields.indices.isEmpty else { return }
+        let mesh = try Mesh(device: device, vertices: fields.vertices, indices: fields.indices)
+        fieldMesh = mesh
+        activityFields = FieldSurface.Mask(mesh: mesh)
     }
 
     func rebuildCerealBeds(_ plots: [NeolithicHarvest.Plot]) throws {

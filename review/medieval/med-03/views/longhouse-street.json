@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.035025798,
+    0.03531918,
+    -0.13467883
+  ],
+  "fov" : 47,
+  "height" : 900,
+  "hour" : 14.1,
+  "precipitation" : 0,
+  "provenance" : "MED-03 longhouse-street",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    0.027996106,
+    0.026619177,
+    -0.1166904
+  ],
+  "width" : 1440,
+  "year" : 3510
+}

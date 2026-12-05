@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.616264,
+    0.015,
+    0.41606486
+  ],
+  "fov" : 47,
+  "height" : 900,
+  "hour" : 14.1,
+  "precipitation" : 0,
+  "provenance" : "MED-08 exposed, town 19",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    0.5927594,
+    0.0006,
+    0.40999156
+  ],
+  "width" : 1440,
+  "year" : 4250
+}

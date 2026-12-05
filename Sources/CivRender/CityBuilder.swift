@@ -34,6 +34,9 @@ enum CityBuilder {
         var neolithicHomes: [NeolithicInheritance.Home] = []
         var bronzeHomes: [BronzeInheritance.Home] = []
         var classicalPlots: [Plot] = []
+        var medievalLots: [MedievalHome.Lots] = []
+        var medievalParishes: [MedievalParish.Request] = []
+        var medievalMarkets: [MedievalPublicSpace.Market] = []
         var classicalForums: [ClassicalForum.Request] = []
         var bronzeLayout = BronzeLayout.Layout()
     }
@@ -342,6 +345,7 @@ enum CityBuilder {
             SIMD3(1.02, 0.98, 0.90)
         ]
         var recent: [String] = []
+        var medievalFrontages: [Plot] = []
 
         for index in 0..<placed {
             let slot = plots[index]
@@ -580,6 +584,8 @@ enum CityBuilder {
                     break
                 }
                 if !placedHouse { continue }
+            } else if era == .medieval && MedievalHome.uses(slot.district) {
+                medievalFrontages.append(slot)
             } else {
                 geometry.buildings[asset.path, default: []].append(InstanceData(
                     model: houseModel(asset), color: SIMD4(tint, 0), material: SIMD4(9, 0, 0, 0)))
@@ -592,22 +598,6 @@ enum CityBuilder {
                     let frontEdge = slot.frontPoint + front * (edge / metres)
                     freightRoutes.append((frontEdge - along * (4 / metres),
                                           frontEdge + along * (3 / metres)))
-                }
-            }
-
-            // Medieval burgage plots keep a working garden behind the house.
-            if era == .medieval, slot.ring == 0, slot.district != .civic {
-                let back = slot.center - slot.frontage * (slot.depth * 0.82)
-                let bg = terrain.heightAt(x: back.x, z: back.y)
-                if bg > 0.004, !terrain.isWater(x: back.x, z: back.y) {
-                    let garden = translation(SIMD3(back.x, bg + 0.00035, back.y))
-                        * rotationY(facing)
-                        * scaleMatrix(SIMD3(slot.width * 0.92, 0.0004,
-                                            slot.depth * 0.56))
-                    geometry.fields.append(InstanceData(
-                        model: garden,
-                        color: SIMD4(SIMD3(0.30, 0.38, 0.20), 0),
-                        material: SIMD4(5, 0, 0, 0)))
                 }
             }
 
@@ -661,7 +651,8 @@ enum CityBuilder {
                 }
             }
 
-            if setback > 0, rng.nextFloat() < 0.7 {
+            if setback > 0, rng.nextFloat() < 0.7,
+               !(era == .medieval && MedievalHome.uses(slot.district)) {
                 // Two low wall segments, leaving a gate opposite the door.
                 let tangent = SIMD2<Float>(front.y, -front.x)
                 for side in [Float(-1), Float(1)] {
@@ -681,7 +672,13 @@ enum CityBuilder {
         }
 
         // An older church keeps its site while the town's other monuments change.
-        let landmarks = historic.map { plan.landmarks + [$0.church] } ?? plan.landmarks
+        var landmarks = historic.map { plan.landmarks + [$0.church] } ?? plan.landmarks
+        if era == .medieval {
+            let planned = plan.landmarks.first { $0.kind == .church || $0.kind == .cathedral }
+            geometry.medievalParishes.append(.init(town: s.id, centre: plan.center, axis: plan.axis,
+                                                  historic: historic?.church, planned: planned))
+            landmarks.removeAll { $0.kind == .church || $0.kind == .cathedral }
+        }
         for (index, landmark) in landmarks.enumerated() {
             let retained = index == plan.landmarks.count ? historic : nil
             let g = retained?.ground ?? terrain.heightAt(x: landmark.center.x, z: landmark.center.y)
@@ -733,7 +730,9 @@ enum CityBuilder {
         }
 
         let fieldsStart = geometry.fields.count
-        appendFields(s, all: all, era: era, year: year, terrain: terrain, seed: seed, into: &geometry)
+        if era != .medieval {
+            appendFields(s, all: all, era: era, year: year, terrain: terrain, seed: seed, into: &geometry)
+        }
         let stallRoutes = era.rawValue > Era.classical.rawValue
             ? appendStalls(s, terrain: terrain, seed: seed, river: river, into: &geometry) : []
         let routes: [(SIMD2<Float>, SIMD2<Float>)]
@@ -752,44 +751,47 @@ enum CityBuilder {
             appendStandingStones(s, terrain: terrain, seed: seed, into: &geometry)
         }
 
-        // Wall circuits enclose whole rings of the historic core; outer
-        // rings are left as suburbs. Try progressively smaller cores if the
-        // neighbouring town leaves no room.
-        var wallLimit = Float.greatestFiniteMagnitude
-        for other in all where other.isAlive && other.id != s.id {
-            let d = simd_distance(SIMD2(other.x, other.z), SIMD2(s.x, s.z))
-            wallLimit = min(wallLimit, d * 0.44)
+        if era == .medieval {
+            geometry.medievalMarkets.append(.init(centre: civicCentre, axis: plan.axis, cell: cell))
+        }
+        if era == .medieval && !medievalFrontages.isEmpty {
+            let reserve = plots.dropFirst(placed).filter { MedievalHome.uses($0.district) }
+            geometry.medievalLots.append(.init(plots: medievalFrontages + reserve, target: medievalFrontages.count))
         }
 
-        var wallCorePlots: [Plot] = []
-        var wallCoreRadius: Float = 0
-        let candidates = [plan.half - 1, plan.half - 2, plan.half - 3]
-            .filter { $0 >= 1 }
-        for limit in candidates {
-            let plots = plan.plots.filter { $0.ring <= limit }
-            guard !plots.isEmpty else { continue }
-            let maxDistance = plots.reduce(Float(0)) {
-                max($0, simd_distance($1.center, SIMD2(s.x, s.z)))
+        if era == .renaissance && s.population > 260 {
+            // Wall circuits enclose whole rings of the historic core; outer
+            // rings are left as suburbs. Try progressively smaller cores if the
+            // neighbouring town leaves no room.
+            var wallLimit = Float.greatestFiniteMagnitude
+            for other in all where other.isAlive && other.id != s.id {
+                let d = simd_distance(SIMD2(other.x, other.z), SIMD2(s.x, s.z))
+                wallLimit = min(wallLimit, d * 0.44)
             }
-            let needed = maxDistance + plan.cell * 0.60
-            if needed <= wallLimit {
-                wallCorePlots = plots
-                wallCoreRadius = needed
-                break
-            }
-        }
 
-        // Walls must not overlap a neighbouring town's wall.
-        if era == .medieval && s.population > 350 && wallCoreRadius > 0 {
-            appendWalls(s, gateAngles: plan.gates, maxRadius: wallLimit,
-                        builtRadius: wallCoreRadius, corePlots: wallCorePlots,
-                        margin: 1.04, terrain: terrain, seed: seed, into: &geometry)
-        } else if era == .renaissance && s.population > 260 && wallCoreRadius > 0 {
-            appendWalls(s, gateAngles: plan.gates, maxRadius: wallLimit,
-                        builtRadius: wallCoreRadius, corePlots: wallCorePlots,
-                        margin: 1.04, height: 0.0064,
-                        terrain: terrain, seed: seed, into: &geometry)
-            appendBastions(s, terrain: terrain, seed: seed, into: &geometry)
+            var wallCorePlots: [Plot] = []
+            var wallCoreRadius: Float = 0
+            let candidates = [plan.half - 1, plan.half - 2, plan.half - 3]
+                .filter { $0 >= 1 }
+            for limit in candidates {
+                let plots = plan.plots.filter { $0.ring <= limit }
+                guard !plots.isEmpty else { continue }
+                let maxDistance = plots.reduce(Float(0)) {
+                    max($0, simd_distance($1.center, SIMD2(s.x, s.z)))
+                }
+                let needed = maxDistance + plan.cell * 0.60
+                if needed <= wallLimit {
+                    wallCorePlots = plots
+                    wallCoreRadius = needed
+                    break
+                }
+            }
+            if wallCoreRadius > 0 {
+                appendWalls(s, gateAngles: plan.gates, maxRadius: wallLimit,
+                            builtRadius: wallCoreRadius, corePlots: wallCorePlots,
+                            margin: 1.04, height: 0.0064, terrain: terrain, seed: seed, into: &geometry)
+                appendBastions(s, terrain: terrain, seed: seed, into: &geometry)
+            }
         }
 
         // Industrial railway corridor.
@@ -1714,7 +1716,7 @@ enum CityBuilder {
                      into: &geometry)
     }
 
-    /// A stone curtain wall with towers and a gate, for medieval towns only.
+    /// The legacy Renaissance circuit and its towers.
     private static func appendWalls(_ s: Settlement,
                                     gateAngles: [Float],
                                     maxRadius: Float = .greatestFiniteMagnitude,
@@ -1806,7 +1808,7 @@ enum CityBuilder {
                                        era: Era,
                                        seed: UInt64,
                                        into geometry: inout Geometry) {
-        guard era.rawValue > Era.classical.rawValue else { return }
+        guard era.rawValue > Era.classical.rawValue, era != .medieval else { return }
 
         let n = terrain.size
         let step = max(n / 28, 1)
