@@ -99,8 +99,10 @@ enum MedievalFarm {
             [p(left, near), p(right, near), p(right, far), p(left, far)]
         }
         func available(_ outline: [SIMD2<Float>], margin: Float) -> Bool {
-            site.clear(outline, margin: margin)
-                && !reserved.intersectsFootprint(outline) && !streets.intersectsFootprint(outline)
+            // The reservation already contains the site's solid and bank masks.
+            !reserved.intersectsFootprint(outline) && !streets.intersectsFootprint(outline)
+                && !site.roads.intersectsFootprint(outline) && outline.allSatisfy(site.dry)
+                && site.river?.intersectsFootprint(outline, margin: margin) != true
         }
         let centre = p(0, 8.15)
         let front = -out

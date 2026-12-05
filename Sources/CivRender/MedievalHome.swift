@@ -121,9 +121,9 @@ enum MedievalHome: String, CaseIterable {
                 var model = translation(SIMD3(point.x, 0, point.y))
                     * heading * scaleMatrix(SIMD3(repeating: scale))
                 let outline = RiverPlacement.transformed(authored, by: model)
-                guard site.clear(outline, margin: 1.5 / metres),
-                      !streets.intersectsFootprint(outline), !fields.intersectsFootprint(outline),
-                      !site.communal.intersectsFootprint(outline) else { continue }
+                guard !streets.intersectsFootprint(outline), !fields.intersectsFootprint(outline),
+                      !site.communal.intersectsFootprint(outline),
+                      site.clear(outline, margin: 1.5 / metres) else { continue }
                 let door = point + cross * (form.doorX * scale)
                 let wallFront = form.foundationBounds[2].y
                 let threshold = door + front * (wallFront * scale)

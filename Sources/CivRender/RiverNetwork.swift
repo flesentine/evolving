@@ -421,7 +421,10 @@ enum RiverChannel {
             let low = points.reduce(SIMD2<Float>(repeating: .greatestFiniteMagnitude), simd_min) - SIMD2(repeating: margin)
             let high = points.reduce(SIMD2<Float>(repeating: -.greatestFiniteMagnitude), simd_max) + SIMD2(repeating: margin)
             let footprint = points.map(vertex)
-            for water in nearbyTriangles([vertex(low), vertex(high)]) where RiverPolygon.area(water) < 0 {
+            // The bounds already include the setback. Disjoint triangles
+            // cannot overlap the footprint or come closer than that setback.
+            for water in nearbyTriangles([vertex(low), vertex(high)], overlappingOnly: true)
+                where RiverPolygon.area(water) < 0 {
                 if abs(RiverPolygon.area(RiverGeometryChecks.intersection(footprint, water))) > RiverPolygon.areaEpsilon { return true }
                 guard margin > 0 else { continue }
                 let wet = water.map { SIMD2($0.position.x, $0.position.z) }
