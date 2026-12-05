@@ -1,0 +1,24 @@
+{
+  "animationTime": 17.4,
+  "eye": [
+    0.16814908,
+    0.033048034,
+    -0.30050078
+  ],
+  "fov": 42,
+  "height": 800,
+  "hour": 13.4,
+  "precipitation": 0,
+  "provenance": "REN-01 Pelorgate baseline street",
+  "schemaVersion": 1,
+  "season": 0.61,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    0.15107293,
+    0.018148031,
+    -0.26996547
+  ],
+  "width": 1280,
+  "year": 5010
+}

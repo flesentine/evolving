@@ -185,7 +185,8 @@ final class WorldScene {
         let medievalGoods = MedievalProps.Kind.allCases.map(\.path)
         let medievalProps = [Renderer.medievalGatePath, MedievalFarm.path, MedievalManor.path] + MedievalQuay.paths + medievalGoods
         let medievalPaths = MedievalHome.allCases.map(\.path) + MedievalParish.paths + medievalProps
-        for path in BuildingCatalog.allPaths + NeolithicReference.paths + ClassicalReference.paths + medievalPaths {
+        let referencePaths = NeolithicReference.paths + ClassicalReference.paths + [RenaissanceReference.shopPath]
+        for path in BuildingCatalog.allPaths + referencePaths + medievalPaths {
             guard let asset = try? CivMesh.load(named: path + ".civmesh"),
                   let mesh = try? Mesh(device: context.device,
                                        vertices: asset.vertices,
@@ -799,18 +800,27 @@ final class WorldScene {
                         color: SIMD3<Float>,
                         surface: RoadSurface,
                         clearance: FieldSurface.Mask = FieldSurface.Mask(),
-                        draped: Bool = false) throws {
+                        draped: Bool = false,
+                        drapedAround reference: SIMD2<Float>? = nil) throws {
         var vertices: [Vertex] = []
         var indices: [UInt32] = []
-        if draped {
+        let localStreets = reference.map { point in
+            Set(lines.indices.filter { index in
+                let points = lines[index].points
+                guard let start = points.first, let end = points.last else { return false }
+                return RiverPolygon.segmentDistance(point, start, end) < 55 / RiverGraph.metresPerUnit
+            })
+        } ?? []
+        if draped || !localStreets.isEmpty {
             var reserved = clearance
             reserved.insert(riverBankFootprint)
-            let mesh = ClassicalPaving.streets(lines, colour: color, scene: self,
+            let selected = draped ? lines : localStreets.sorted().map { lines[$0] }
+            let mesh = ClassicalPaving.streets(selected, colour: color, scene: self,
                                               reserved: reserved, material: surface)
             vertices = mesh.vertices
             indices = mesh.indices
         }
-        for (lineIndex, line) in lines.enumerated() where !draped {
+        for (lineIndex, line) in lines.enumerated() where !draped && !localStreets.contains(lineIndex) {
             let path = line.points
             guard path.count >= 2 else { continue }
             let half = max(line.width, 0.0008) * 0.5

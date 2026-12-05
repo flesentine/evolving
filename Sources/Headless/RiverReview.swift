@@ -68,6 +68,24 @@ enum RiverReview {
             print("PASS submitted Medieval .civmesh, grounded foundation, and continuous terrain-supported approach")
             print("Medieval reference centre \(stage.centre.x) \(stage.centre.y) \(stage.centre.z), facing \(stage.forward.x) \(stage.forward.y)")
         }
+        if RenaissanceReference.enabled && record.seed == 1 && record.year == 5010 {
+            guard let manor = renderer.renaissanceMedievalLandmark, manor.path == MedievalManor.path else {
+                throw SnapshotError.write("REN-01 inherited Pelorgate manor is unavailable")
+            }
+            guard let stage = renderer.renaissanceReferenceStage else {
+                throw SnapshotError.write("REN-01 could not fit a print shop beside a continuous approach")
+            }
+            guard renderer.submittedBuildings().contains(where: {
+                      $0.path == RenaissanceReference.shopPath && $0.instance.model == stage.shop.model
+                  }),
+                  renderer.submittedBuildings().contains(where: {
+                      $0.path == manor.path && $0.instance.model == manor.instance.model
+                  }),
+                  ClassicalPaving.connected(stage.approach, on: [renderer.scene.activityStreets])
+            else { throw SnapshotError.write("REN-01 needs a submitted print shop, connected approach, and inherited manor") }
+            print("PASS Pelorgate print shop and exact inherited manor submitted")
+            print("Renaissance reference centre \(stage.centre.x) \(stage.centre.y) \(stage.centre.z), facing \(stage.forward.x) \(stage.forward.y)")
+        }
         for mode in allPasses ? ["normal", "flat", "wire", "height", "depth", "terrain", "banks"] : ["normal"] {
             renderer.riverReviewMode = mode == "normal" ? "" : mode
             let output = directory.appendingPathComponent(mode + ".png")

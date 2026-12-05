@@ -167,6 +167,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var medievalQuay: MedievalQuay.Landing?
     private(set) var medievalFarms: [MedievalFarm.Holding] = []
     private(set) var medievalAccess: [MedievalPublicSpace.Access] = []
+    private(set) var renaissanceReferenceStage: MedievalReference.Stage?
     private(set) var medievalReferenceStage: MedievalReference.Stage?
     var snowOverride: Bool?
 
@@ -831,11 +832,14 @@ final class Renderer: NSObject, MTKViewDelegate {
         // The streets inside each town follow the same terrain-hugging ribbon
         // as the island roads, at town scale.
         let streetStyle = Renderer.roadStyle(for: simulation.era)
+        let referenceStreet = RenaissanceReference.enabled && simulation.seed == 1 && simulation.year == 5010
+            ? renaissanceMedievalLandmark.map { NeolithicPeople.xz($0.instance.model.columns.3) }
+            : nil
         do {
             try scene.rebuildStreets(geometry.streetLines,
                                      color: streetStyle.color * 0.58,
                                      surface: RoadSurface.forStreet(simulation.era), clearance: classicalHomeClearance,
-                                     draped: classical || simulation.era == .medieval)
+                                     draped: classical || simulation.era == .medieval, drapedAround: referenceStreet)
         } catch {
             NSLog("Evolving: street mesh failed — \(error)")
         }
@@ -1062,6 +1066,15 @@ final class Renderer: NSObject, MTKViewDelegate {
            let town = livingSettlements.first(where: { $0.name == "Corewatch" }),
            let stage = MedievalReference.stage(&geometry, town: town, scene: scene) {
             medievalReferenceStage = stage
+            civicPaving.append(stage.paving)
+        }
+        renaissanceReferenceStage = nil
+        if RenaissanceReference.enabled, simulation.seed == 1, simulation.year == 5010,
+           let landmark = renaissanceMedievalLandmark,
+           let town = livingSettlements.first(where: { $0.id == landmark.town && $0.name == "Pelorgate" }),
+           let stage = MedievalReference.stage(&geometry, town: town, scene: scene,
+               path: RenaissanceReference.shopPath, near: NeolithicPeople.xz(landmark.instance.model.columns.3)) {
+            renaissanceReferenceStage = stage
             civicPaving.append(stage.paving)
         }
         do { try scene.rebuildClassicalPaving(civicPaving) }
