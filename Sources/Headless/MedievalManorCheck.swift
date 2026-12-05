@@ -107,10 +107,17 @@ enum MedievalManorCheck {
         print("PASS blocked and disconnected sites reject the manor")
         simulation.advance(to: Era.renaissance.startYear)
         scrub.updateScene(simulation)
-        guard scrub.medievalManor == nil,
-              !scrub.submittedBuildings().contains(where: { $0.path == MedievalManor.path })
-        else { throw Failure("The submitted Medieval landmark remains active in the Renaissance") }
-        print("PASS Medieval-only manor from year \(Int(MedievalManor.firstYear))")
+        let expected: [simd_float4x4]
+        if let retained = scrub.renaissanceMedievalLandmark, retained.path == MedievalManor.path {
+            expected = [retained.instance.model]
+        } else {
+            expected = []
+        }
+        let submittedManors = scrub.submittedBuildings().filter { $0.path == MedievalManor.path }.map(\.instance.model)
+        guard scrub.medievalManor == nil, submittedManors == expected else {
+            throw Failure("A manor was generated outside Medieval or differs from the retained landmark")
+        }
+        print("PASS new manors start at year \(Int(MedievalManor.firstYear)); Renaissance only submits exact inheritance")
     }
 
     private static func checkMesh(_ manor: MedievalManor.Placement, scene: WorldScene,

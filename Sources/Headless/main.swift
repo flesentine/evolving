@@ -51,6 +51,7 @@ func usage() -> Never {
       civheadless medievalgates <directory>
       civheadless medievalfarms <directory>
       civheadless medievalquay <directory>
+      civheadless medievaltransition <directory> [seed]
       civheadless medievalmanor <directory> [seed]
       civheadless medievaltraffic <directory> [seed] [year]
       civheadless medievalpeople <directory>
@@ -343,6 +344,13 @@ case "neolithichouses":
     do {
         try NeolithicHouseCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
     } catch { fail("NEO-03 house check failed — \(error)") }
+
+case "medievaltransition":
+    guard (3...4).contains(arguments.count) else { usage() }
+    let seed = arguments.count > 3 ? UInt64(arguments[3]) ?? 1 : 1
+    do {
+        try MedievalTransitionCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true), seed: seed)
+    } catch { fail("MED-13 transition check failed — \(error.localizedDescription)") }
 
 case "medievalmanor":
     guard (3...4).contains(arguments.count) else { usage() }

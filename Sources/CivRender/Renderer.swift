@@ -337,6 +337,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var neolithicHomesAtBronzeBoundary: (seed: UInt64, homes: [NeolithicInheritance.Home])?
     private var bronzeHomesAtClassicalBoundary: (seed: UInt64, homes: [BronzeInheritance.Home])?
     private var gatesAtMedievalBoundary: (seed: UInt64, gates: [ClassicalFortification.Gate])?
+    private var landmarksAtRenaissanceBoundary: (seed: UInt64, landmarks: [MedievalInheritance.Landmark])?
+    private(set) var renaissanceMedievalLandmark: MedievalInheritance.Landmark?
     private(set) var medievalClassicalFragment: ClassicalInheritance.Fragment?
     private(set) var classicalBronzeHomes: [BronzeInheritance.Home] = []
     private(set) var classicalForums: [ClassicalForum.Plaza] = []
@@ -654,7 +656,8 @@ final class Renderer: NSObject, MTKViewDelegate {
 
     /// Rebuilds every derived mesh from the simulation. Called once per sim year.
     func updateScene(_ simulation: Simulation, refreshRoads: Bool = false) {
-        if simulation.era == .medieval, gatesAtMedievalBoundary?.seed != simulation.seed {
+        let era = simulation.era
+        if (era == .medieval || era == .renaissance), gatesAtMedievalBoundary?.seed != simulation.seed {
             var boundary = Simulation(seed: simulation.seed, terrain: simulation.terrain)
             boundary.advance(to: ClassicalInheritance.boundaryYear)
             // Run the ordinary Classical placement through the gate stage.
@@ -663,7 +666,18 @@ final class Renderer: NSObject, MTKViewDelegate {
             buildScene(boundary, refreshRoads: true, recordingBoundary: true)
             gatesAtMedievalBoundary = (simulation.seed, classicalGates)
         }
+        if era == .renaissance, landmarksAtRenaissanceBoundary?.seed != simulation.seed {
+            var boundary = Simulation(seed: simulation.seed, terrain: simulation.terrain)
+            boundary.advance(to: MedievalInheritance.boundaryYear)
+            buildScene(boundary, refreshRoads: true, recordingBoundary: true)
+            landmarksAtRenaissanceBoundary = (simulation.seed, MedievalInheritance.candidates(
+                manor: medievalManor, parishes: medievalParishes))
+        }
         buildScene(simulation, refreshRoads: refreshRoads, recordingBoundary: false)
+        if simulation.year == MedievalInheritance.boundaryYear {
+            landmarksAtRenaissanceBoundary = (simulation.seed, MedievalInheritance.candidates(
+                manor: medievalManor, parishes: medievalParishes))
+        }
     }
 
     private func buildScene(_ simulation: Simulation, refreshRoads: Bool, recordingBoundary: Bool) {
@@ -790,6 +804,19 @@ final class Renderer: NSObject, MTKViewDelegate {
                 towns: livingSettlements, site: site)
             if let fragment = medievalClassicalFragment {
                 classicalHomeClearance = ClassicalInheritance.retain(fragment, in: &geometry)
+            }
+        }
+        renaissanceMedievalLandmark = nil
+        if simulation.era == .renaissance, let cached = landmarksAtRenaissanceBoundary {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                                                   treeOrigins: trees.conifers + trees.broadleaves)
+            reserveRoadFurniture(in: &site)
+            BronzeInheritance.reserveCivicWorks(geometry, in: &site)
+            renaissanceMedievalLandmark = MedievalInheritance.select(cached.landmarks,
+                towns: livingSettlements, site: site)
+            if let landmark = renaissanceMedievalLandmark {
+                classicalHomeClearance = MedievalInheritance.retain(landmark, in: &geometry)
             }
         }
         neolithicReferenceStage = nil
@@ -1029,6 +1056,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 }
             }
         }
+        if recordingBoundary { return }
         medievalReferenceStage = nil
         if MedievalReference.enabled, simulation.seed == 1, simulation.year == 3510,
            let town = livingSettlements.first(where: { $0.name == "Corewatch" }),
