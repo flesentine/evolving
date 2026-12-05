@@ -8,9 +8,9 @@ import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_buildings import MB
 from build_neolithic_reference import export
+from build_renaissance_reference import COLLECTION, SOURCE
 from build_variants import atlas_material, build_object
 
-ROOT = Path(__file__).resolve().parent.parent
 NAME = "renaissance-reference-print-shop"
 
 
@@ -51,11 +51,16 @@ def workshop():
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     obj = build_object(workshop(), NAME, (0, 0, 0), atlas_material())
-    destination = ROOT / "Assets" / "Renaissance" / "renaissance.blend"
-    destination.parent.mkdir(parents=True, exist_ok=True)
+    collection = bpy.data.collections.new(COLLECTION)
+    bpy.context.scene.collection.children.link(collection)
+    for owner in list(obj.users_collection):
+        owner.objects.unlink(obj)
+    collection.objects.link(obj)
+    bpy.context.preferences.filepaths.save_version = 0
+    SOURCE.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.file.pack_all()
-    bpy.ops.wm.save_as_mainfile(filepath=str(destination), compress=True)
-    export([obj], ROOT / "Assets" / "Buildings" / "variants")
+    bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE), compress=True)
+    export([obj], SOURCE.parent.parent / "Buildings" / "variants")
 
 
 if __name__ == "__main__":
