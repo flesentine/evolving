@@ -112,7 +112,7 @@ enum ClassicalTransitionCheck {
             riverField: scene.riverField, renderedGround: scene.renderedTerrainHeight(at:),
             renderedTint: scene.renderedTerrainTint(at:))
         let uploaded = Dictionary(grouping: renderer.submittedBuildings(), by: \.path)
-        let landmarks = MedievalParish.paths + [Renderer.medievalGatePath, MedievalFarm.path] + MedievalQuay.paths
+        let landmarks = MedievalParish.paths + [Renderer.medievalGatePath, MedievalFarm.path, MedievalManor.path] + MedievalQuay.paths
         let medievalPaths = Set(MedievalHome.allCases.map(\.path) + landmarks + MedievalProps.Kind.allCases.map(\.path))
         for path in scene.buildingMeshes.map(\.path) {
             if medievalPaths.contains(path) {

@@ -160,6 +160,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     static let medievalGatePath = "variants/medieval-gate-vault"
     private(set) var medievalGates: [ClassicalFortification.Gate] = []
     private(set) var medievalParishes: [MedievalParish.Placement] = []
+    private(set) var medievalManor: MedievalManor.Placement?
     private(set) var medievalTraffic = ClassicalTraffic.Plan()
     private(set) var medievalPeople: [MedievalPeople.Routine] = []
     private(set) var medievalProps: [MedievalProps.Item] = []
@@ -934,6 +935,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 if item.kind == .stall { classicalHomeClearance.insertFootprint(item.outline) }
             }
         }
+        medievalManor = nil
         medievalAccess = []
         medievalParishes = []
         medievalGates = []
@@ -1012,6 +1014,19 @@ final class Renderer: NSObject, MTKViewDelegate {
             for item in medievalProps {
                 geometry.buildings[item.kind.path, default: []].append(item.instance)
                 classicalHomeClearance.insertFootprint(item.outline)
+            }
+            if simulation.year >= MedievalManor.firstYear {
+                ClassicalPaving.reserve(geometry, in: &site)
+                var streets = scene.activityStreets
+                streets.insert(civicPaving.mask)
+                medievalManor = MedievalManor.place(year: simulation.year, seed: simulation.seed,
+                    towns: livingSettlements, lines: geometry.streetLines, scene: scene, site: site,
+                    streets: streets, occupied: classicalHomeClearance)
+                if let manor = medievalManor {
+                    geometry.buildings[MedievalManor.path] = [manor.manor]
+                    classicalHomeClearance.insertFootprint(manor.precinct)
+                    civicPaving.append(manor.paving)
+                }
             }
         }
         medievalReferenceStage = nil

@@ -183,7 +183,7 @@ final class WorldScene {
 
         var loaded: [(path: String, mesh: Mesh)] = []
         let medievalGoods = MedievalProps.Kind.allCases.map(\.path)
-        let medievalProps = [Renderer.medievalGatePath, MedievalFarm.path] + MedievalQuay.paths + medievalGoods
+        let medievalProps = [Renderer.medievalGatePath, MedievalFarm.path, MedievalManor.path] + MedievalQuay.paths + medievalGoods
         let medievalPaths = MedievalHome.allCases.map(\.path) + MedievalParish.paths + medievalProps
         for path in BuildingCatalog.allPaths + NeolithicReference.paths + ClassicalReference.paths + medievalPaths {
             guard let asset = try? CivMesh.load(named: path + ".civmesh"),
