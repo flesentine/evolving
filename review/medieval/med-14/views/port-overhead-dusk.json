@@ -1,0 +1,24 @@
+{
+  "animationTime": 25,
+  "eye": [
+    0.5796962,
+    0.045175068,
+    -0.35219756
+  ],
+  "fov": 47,
+  "height": 900,
+  "hour": 19.2,
+  "precipitation": 0,
+  "provenance": "MED-14 port-overhead-dusk",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    0.5812207,
+    0.0077750683,
+    -0.33840925
+  ],
+  "width": 1440,
+  "year": 4250
+}

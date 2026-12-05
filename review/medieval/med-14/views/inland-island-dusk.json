@@ -1,0 +1,24 @@
+{
+  "animationTime": 25,
+  "eye": [
+    0.85,
+    1.18,
+    1.52
+  ],
+  "fov": 55,
+  "height": 900,
+  "hour": 19.2,
+  "precipitation": 0,
+  "provenance": "MED-14 inland-island-dusk",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    0,
+    0.06,
+    0
+  ],
+  "width": 1440,
+  "year": 4900
+}

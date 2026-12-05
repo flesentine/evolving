@@ -1,0 +1,24 @@
+{
+  "animationTime": 17.4,
+  "eye": [
+    0.15396768,
+    0.039219588,
+    -0.086734965
+  ],
+  "fov": 40,
+  "height": 800,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "MED-14 inland-street-daylight",
+  "schemaVersion": 1,
+  "season": 0.61,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    0.13550052,
+    0.02831959,
+    -0.051777795
+  ],
+  "width": 1280,
+  "year": 4900
+}
