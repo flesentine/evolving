@@ -9,7 +9,7 @@ enum ClassicalGateCheck {
         init(_ message: String) { errorDescription = message }
     }
 
-    private static func inspect(_ gate: ClassicalFortification.Gate, renderer: Renderer) throws {
+    static func inspect(_ gate: ClassicalFortification.Gate, renderer: Renderer) throws {
         let scene = renderer.scene
         let roads = scene.activityRoads
         let streets = scene.activityStreets

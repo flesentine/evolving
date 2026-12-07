@@ -1,0 +1,24 @@
+{
+  "animationTime": 17.4,
+  "eye": [
+    -0.13660150216,
+    0.046654386,
+    0.18341508508
+  ],
+  "fov": 41,
+  "height": 800,
+  "hour": 13.4,
+  "precipitation": 0,
+  "provenance": "REN-03 courtyard-house at street level",
+  "schemaVersion": 1,
+  "season": 0.61,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    -0.11300486,
+    0.025654385999999998,
+    0.17819987
+  ],
+  "width": 1280,
+  "year": 6190
+}

@@ -45,6 +45,13 @@ func usage() -> Never {
       civheadless classicalgatecheck <directory>
       civheadless classicalaqueductcheck <directory>
       civheadless classicalwaterfrontcheck <directory> <seed> <year>
+      civheadless renaissanceharbourcheck <directory> <seed> <year>
+      civheadless renaissancetrafficcheck <directory> <seed> <year>
+      civheadless renaissancetransition <directory> [seed]
+      civheadless renaissancemillcheck <directory> <seed> <year>
+      civheadless renaissanceyardcheck <directory> <seed> <year>
+      civheadless renaissancepeoplecheck <directory> <seed> <year>
+      civheadless renaissancepropscheck <directory> <seed> <year>
       civheadless medievalhouses <directory>
       civheadless medievalspaces <directory>
       civheadless medievalparish <directory>
@@ -52,6 +59,8 @@ func usage() -> Never {
       civheadless medievalfarms <directory>
       civheadless medievalquay <directory>
       civheadless medievaltransition <directory> [seed]
+      civheadless renaissancesquarecheck <directory> [seed] [year]
+      civheadless renaissancegatecheck <directory> [seed] [year]
       civheadless medievalmanor <directory> [seed]
       civheadless medievaltraffic <directory> [seed] [year]
       civheadless medievalpeople <directory>
@@ -345,6 +354,66 @@ case "neolithichouses":
         try NeolithicHouseCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true))
     } catch { fail("NEO-03 house check failed — \(error)") }
 
+case "renaissancetransition":
+    guard (3...4).contains(arguments.count) else { usage() }
+    let seed = arguments.count > 3 ? UInt64(arguments[3]) ?? 1 : 1
+    do {
+        try RenaissanceTransitionCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true), seed: seed)
+    } catch { fail("REN-12 transition check failed — \(error.localizedDescription)") }
+
+case "renaissancemillcheck":
+    guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]) else { usage() }
+    do {
+        try RenaissanceMillCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                     seed: seed, year: year)
+    } catch { fail("REN-11 mill check failed — \(error.localizedDescription)") }
+
+case "renaissanceyardcheck":
+    guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]) else { usage() }
+    do {
+        try RenaissanceYardCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                     seed: seed, year: year)
+    } catch { fail("REN-10 yard check failed — \(error.localizedDescription)") }
+
+case "renaissancepeoplecheck":
+    guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]) else { usage() }
+    do {
+        try RenaissancePeopleCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                       seed: seed, year: year)
+    } catch { fail("REN-09 people check failed — \(error.localizedDescription)") }
+
+case "renaissancepropscheck":
+    guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]) else { usage() }
+    do {
+        try RenaissancePropsCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                      seed: seed, year: year)
+    } catch { fail("REN-08 prop check failed — \(error.localizedDescription)") }
+
+case "renaissancetrafficcheck":
+    guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]) else { usage() }
+    do {
+        try RenaissanceTrafficCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                        seed: seed, year: year)
+    } catch { fail("REN-07 traffic check failed — \(error.localizedDescription)") }
+
+case "renaissancegatecheck":
+    guard (3...5).contains(arguments.count) else { usage() }
+    let seed = arguments.count > 3 ? UInt64(arguments[3]) ?? 3 : 3
+    let year = arguments.count > 4 ? Float(arguments[4]) ?? 6190 : 6190
+    do {
+        try RenaissanceGateCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                     seed: seed, year: year)
+    } catch { fail("REN-05 gate check failed — \(error.localizedDescription)") }
+
+case "renaissancesquarecheck":
+    guard (3...5).contains(arguments.count) else { usage() }
+    let seed = arguments.count > 3 ? UInt64(arguments[3]) ?? 1 : 1
+    let year = arguments.count > 4 ? Float(arguments[4]) ?? 6190 : 6190
+    do {
+        try RenaissanceSquareCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                       seed: seed, year: year)
+    } catch { fail("REN-04 square check failed — \(error.localizedDescription)") }
+
 case "medievaltransition":
     guard (3...4).contains(arguments.count) else { usage() }
     let seed = arguments.count > 3 ? UInt64(arguments[3]) ?? 1 : 1
@@ -460,12 +529,13 @@ case "classicalbathcheck":
                                   seed: seed, year: year)
     } catch { fail("CLA-08 bath check failed — \(error.localizedDescription)") }
 
-case "classicalwaterfrontcheck":
+case "classicalwaterfrontcheck", "renaissanceharbourcheck":
     guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]) else { usage() }
+    let ticket = Era.at(year) == .renaissance ? "REN-06" : "CLA-07"
     do {
         try ClassicalWaterfrontCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
                                         seed: seed, year: year)
-    } catch { fail("CLA-07 waterfront check failed — \(error.localizedDescription)") }
+    } catch { fail("\(ticket) waterfront check failed — \(error.localizedDescription)") }
 
 case "classicalaqueductcheck":
     guard arguments.count == 3 else { usage() }

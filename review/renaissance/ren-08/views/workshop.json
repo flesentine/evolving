@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.51680195,
+    0.02334221,
+    -0.30691198
+  ],
+  "fov" : 37,
+  "height" : 900,
+  "hour" : 16.2,
+  "precipitation" : 0,
+  "provenance" : "REN-08 workshop",
+  "schemaVersion" : 1,
+  "season" : 0.64,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    0.5233621,
+    0.021542212,
+    -0.3049718
+  ],
+  "width" : 1440,
+  "year" : 5750
+}

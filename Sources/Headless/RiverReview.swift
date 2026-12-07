@@ -68,6 +68,71 @@ enum RiverReview {
             print("PASS submitted Medieval .civmesh, grounded foundation, and continuous terrain-supported approach")
             print("Medieval reference centre \(stage.centre.x) \(stage.centre.y) \(stage.centre.z), facing \(stage.forward.x) \(stage.forward.y)")
         }
+        if RenaissanceReference.enabled && record.seed == 1 && record.year == 5010 {
+            guard let manor = renderer.renaissanceMedievalLandmark, manor.path == MedievalManor.path else {
+                throw SnapshotError.write("REN-01 inherited Pelorgate manor is unavailable")
+            }
+            guard let stage = renderer.renaissanceReferenceStage else {
+                throw SnapshotError.write("REN-01 could not fit a print shop beside a continuous approach")
+            }
+            guard renderer.submittedBuildings().contains(where: {
+                      $0.path == RenaissanceReference.shopPath && $0.instance.model == stage.shop.model
+                  }),
+                  renderer.submittedBuildings().contains(where: {
+                      $0.path == manor.path && $0.instance.model == manor.instance.model
+                  }),
+                  ClassicalPaving.connected(stage.approach, on: [renderer.scene.activityStreets])
+            else { throw SnapshotError.write("REN-01 needs a submitted print shop, connected approach, and inherited manor") }
+            print("PASS Pelorgate print shop and exact inherited manor submitted")
+            print("Renaissance reference centre \(stage.centre.x) \(stage.centre.y) \(stage.centre.z), facing \(stage.forward.x) \(stage.forward.y)")
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_REN03"] == "1" {
+            let scene = renderer.scene
+            let submitted = Dictionary(grouping: renderer.submittedBuildings(), by: \.path)
+            let paving = FieldSurface.Mask(mesh: scene.classicalPavingMesh)
+            for form in RenaissanceHome.allCases {
+                let houses = submitted[form.path, default: []]
+                guard !houses.isEmpty else { throw SnapshotError.write("REN-03 missing \(form.path)") }
+                guard let mesh = scene.buildingMeshes.first(where: { $0.path == form.path })?.mesh else {
+                    throw SnapshotError.write("REN-03 mesh missing for \(form.path)")
+                }
+                let buffer = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
+                let vertices = Array(UnsafeBufferPointer(start: buffer, count: mesh.vertexCount))
+                let bounds = RiverPlacement.bounds(vertices)
+                guard let base = vertices.map(\.position.y).min(), base < 0 else {
+                    throw SnapshotError.write("REN-03 no foundation for \(form.path)")
+                }
+                for house in houses {
+                    let model = house.instance.model
+                    let footprint = RiverPlacement.transformed(bounds, by: model)
+                    guard footprint.count == 4 else {
+                        throw SnapshotError.write("REN-03 missing bounds for \(form.path)")
+                    }
+                    var overlaps: [String] = []
+                    if scene.riverField.intersectsFootprint(footprint) { overlaps.append("water") }
+                    if scene.activityRoads.intersectsFootprint(footprint) { overlaps.append("road") }
+                    if scene.activityStreets.intersectsFootprint(footprint) { overlaps.append("street") }
+                    if scene.riverBankFootprint.intersectsFootprint(footprint) { overlaps.append("bank") }
+                    if paving.intersectsFootprint(footprint) { overlaps.append("paving") }
+                    if !overlaps.isEmpty {
+                        let origin = NeolithicPeople.xz(model.columns.3)
+                        throw SnapshotError.write("REN-03 \(form.path) at \(origin) overlaps \(overlaps.joined(separator: ", "))")
+                    }
+                    let bottom = (model * SIMD4(0, base, 0, 1)).y
+                    guard BronzeHome.foundationSamples(footprint).allSatisfy({
+                        scene.renderedTerrainHeight(at: $0) >= bottom
+                    }) else { throw SnapshotError.write("REN-03 exposed foundation for \(form.path)") }
+                }
+                let target = SIMD2(record.target[0], record.target[2])
+                let nearest = houses.min {
+                    simd_distance(NeolithicPeople.xz($0.instance.model.columns.3), target)
+                        < simd_distance(NeolithicPeople.xz($1.instance.model.columns.3), target)
+                }!.instance.model
+                let p = nearest.columns.3
+                let front = simd_normalize(NeolithicPeople.xz(nearest.columns.2))
+                print("PASS REN-03 \(form.path): \(houses.count) grounded, clear instances. Nearest: \(p.x) \(p.y) \(p.z); front: \(front.x) \(front.y)")
+            }
+        }
         for mode in allPasses ? ["normal", "flat", "wire", "height", "depth", "terrain", "banks"] : ["normal"] {
             renderer.riverReviewMode = mode == "normal" ? "" : mode
             let output = directory.appendingPathComponent(mode + ".png")

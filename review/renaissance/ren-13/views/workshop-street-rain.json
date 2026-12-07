@@ -1,0 +1,24 @@
+{
+  "animationTime": 6.8109107,
+  "eye": [
+    0.21282193,
+    0.024961669,
+    0.06973159
+  ],
+  "fov": 37,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0.64,
+  "provenance": "REN-13 workshop-street-rain",
+  "schemaVersion": 1,
+  "season": 0.64,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    0.20644218,
+    0.02356167,
+    0.07220116
+  ],
+  "width": 1440,
+  "year": 5750
+}

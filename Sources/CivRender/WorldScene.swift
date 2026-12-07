@@ -185,7 +185,9 @@ final class WorldScene {
         let medievalGoods = MedievalProps.Kind.allCases.map(\.path)
         let medievalProps = [Renderer.medievalGatePath, MedievalFarm.path, MedievalManor.path] + MedievalQuay.paths + medievalGoods
         let medievalPaths = MedievalHome.allCases.map(\.path) + MedievalParish.paths + medievalProps
-        for path in BuildingCatalog.allPaths + NeolithicReference.paths + ClassicalReference.paths + medievalPaths {
+        let referencePaths = NeolithicReference.paths + ClassicalReference.paths + [RenaissanceReference.shopPath]
+        let renaissancePaths = RenaissanceHome.allCases.map(\.path) + RenaissanceProps.Kind.allCases.map(\.path)
+        for path in BuildingCatalog.allPaths + referencePaths + medievalPaths + renaissancePaths {
             guard let asset = try? CivMesh.load(named: path + ".civmesh"),
                   let mesh = try? Mesh(device: context.device,
                                        vertices: asset.vertices,
@@ -897,6 +899,12 @@ final class WorldScene {
         guard !mesh.indices.isEmpty else { return }
         yardMesh = try Mesh(device: device, vertices: mesh.vertices, indices: mesh.indices)
         activityStreets = FieldSurface.Mask(mesh: yardMesh)
+    }
+
+    func submitRenaissanceYards(_ ground: ClassicalPaving.MeshData) throws {
+        guard !ground.indices.isEmpty else { return }
+        yardMesh = try Mesh(device: device, vertices: ground.vertices, indices: ground.indices)
+        activityStreets.insert(vertices: ground.vertices, indices: ground.indices)
     }
 
     func rebuildBronzeEnclosures(_ geometry: CityBuilder.Geometry, seed: UInt64,

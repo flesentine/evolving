@@ -71,18 +71,14 @@ enum MedievalTransitionCheck {
               !direct.submittedStructureFootprints().contains(where: exclusions.intersectsFootprint)
         else { throw Failure("Retained landmark disagrees with submitted street, crop, structure, or water") }
 
-        let baseline = CityBuilder.build(settlements: target.settlements, era: target.era,
-            year: target.year, terrain: scene.terrain, seed: seed, riverField: scene.riverField,
-            renderedGround: scene.renderedTerrainHeight(at:), renderedTint: scene.renderedTerrainTint(at:))
-        let uploaded = Dictionary(grouping: direct.submittedBuildings(), by: \.path)
-        for path in scene.buildingMeshes.map(\.path) where path != landmark.path {
-            let bounds = RiverPlacement.authoredBounds(path)
-            let expected = baseline.buildings[path, default: []].filter {
-                !exclusions.intersectsFootprint(RiverPlacement.transformed(bounds, by: $0.model))
-            }
-            let actual = uploaded[path, default: []].map(\.instance)
-            guard actual.count == expected.count, zip(actual, expected).allSatisfy({ exact($0, $1) })
-            else { throw Failure("Renaissance instances of \(path) changed outside the reservation") }
+        // Renaissance placement now replaces generic lots after CityBuilder.
+        // Compare the actual full-era draw buffers after each access path.
+        let uploaded = direct.submittedBuildings()
+        for replay in [scrub, jumped] {
+            let actual = replay.submittedBuildings()
+            guard actual.count == uploaded.count, zip(actual, uploaded).allSatisfy({
+                $0.path == $1.path && exact($0.instance, $1.instance)
+            }) else { throw Failure("Submitted Renaissance buildings differ on scrub") }
         }
 
         var blocked = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads, treeOrigins: [])
@@ -109,7 +105,7 @@ enum MedievalTransitionCheck {
                                time: view.animationTime, to: directory.appendingPathComponent(name + ".png"))
         }
         print("PASS \(town.name), seed \(seed): \(landmark.path) exact from year 4999 into year 5010")
-        print("PASS town centre, direct-open and cross-era scrub, submitted clearance, and unaffected buildings")
+        print("PASS town centre, direct-open and cross-era scrub, submitted clearance, and full town parity")
         print("PASS blocked boundary landmarks are suppressed")
     }
 

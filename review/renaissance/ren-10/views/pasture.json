@@ -1,0 +1,24 @@
+{
+  "animationTime" : 3,
+  "eye" : [
+    -0.25022665,
+    0.022541143,
+    0.12163209
+  ],
+  "fov" : 48,
+  "height" : 900,
+  "hour" : 13.7,
+  "precipitation" : 0,
+  "provenance" : "REN-10 pasture",
+  "schemaVersion" : 1,
+  "season" : 0.64,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    -0.2513131,
+    0.019572908,
+    0.11348902
+  ],
+  "width" : 1440,
+  "year" : 5750
+}

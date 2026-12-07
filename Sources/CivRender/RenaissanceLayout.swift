@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 /// Renaissance towns overlay an ideal plan on the medieval fabric: a central
-/// piazza, radial boulevards to the gates, bastioned walls, and one preserved
+/// piazza, radial boulevards, and one preserved
 /// old quarter.
 enum RenaissanceLayout: SettlementLayout {
 
@@ -133,16 +133,6 @@ enum RenaissanceLayout: SettlementLayout {
                 terrain: terrain, chunks: 1)
         }
 
-        // Bastioned wall.
-        var wall: [SIMD2<Float>]?
-        if population > 180 {
-            let wallRadius = radius * 1.06
-            wall = (0..<24).map { k in
-                let a = Float(k) / 24 * 2 * Float.pi
-                return SIMD2(s.x + cos(a) * wallRadius, s.z + sin(a) * wallRadius)
-            }
-        }
-
         var landmarks: [Landmark] = []
         if population > 220 {
             let domeCenter = SIMD2(s.x + dir.x * cell * 1.15,
@@ -160,8 +150,8 @@ enum RenaissanceLayout: SettlementLayout {
                               cell: cell,
                               radius: max(builtRadius * 1.04, cell * 2),
                               half: half,
-                              wall: wall,
+                              wall: nil,
                               landmarks: landmarks,
-                              gates: (0..<8).map { axis + Float($0) / 8 * 2 * Float.pi })
+                              gates: [])
     }
 }

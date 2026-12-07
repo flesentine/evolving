@@ -36,6 +36,7 @@ enum ClassicalWaterfront {
         let paving: ClassicalPaving.MeshData
         let deck: ClassicalPaving.MeshData
         let deckSupports: [InstanceData]
+        let warehouseBoxes: [InstanceData]
         let warehouseModel: simd_float4x4
     }
 
@@ -186,7 +187,10 @@ enum ClassicalWaterfront {
         let inward = simd_normalize(centre - apronCentre)
         let lateral = SIMD2(-inward.y, inward.x)
         let apronPatch: FieldSurface.GroundPatch
-        if era == .medieval {
+        if era == .renaissance {
+            apronPatch = .init(outline: apron, colour: SIMD4(0.63, 0.48, 0.37, Float(RoadSurface.brick.rawValue)),
+                               centre: apronCentre, across: side)
+        } else if era == .medieval {
             apronPatch = .init(outline: apron, colour: SIMD4(0.48, 0.41, 0.31, Float(RoadSurface.gravel.rawValue)),
                                centre: apronCentre, across: side)
         } else {
@@ -227,17 +231,19 @@ enum ClassicalWaterfront {
                                                         scene: scene, streets: streets, reserved: obstacle)
                     let paved = [paving.mask, streets, site.roads]
                     func connected(_ walk: BronzeLayout.Walk, on surfaces: [FieldSurface.Mask]) -> Bool {
-                        if era != .medieval { return ClassicalPaving.connected(walk, on: surfaces) }
+                        if era == .classical { return ClassicalPaving.connected(walk, on: surfaces) }
                         let heading = simd_normalize(walk.b - walk.a)
                         let cross = SIMD2(heading.y, -heading.x)
-                        return [Float(-0.28), 0, 0.28].allSatisfy { shift in
+                        let laneOffset: Float = era == .renaissance ? 0.30 : 0.28
+                        return [-laneOffset, 0, laneOffset].allSatisfy { shift in
                             let offset = cross * (shift / metres)
                             return ClassicalPaving.connected(.init(a: walk.a + offset, b: walk.b + offset), on: surfaces)
                         }
                     }
                     guard connected(route, on: paved), connected(doorway, on: paved),
                           connected(apronToDeck, on: paved + [quay.mesh.mask]) else { continue }
-                    let warehouse = storehouse(storeCentre, facing: -side * sign, base: low, grade: high)
+                    let warehouse = storehouse(storeCentre, facing: -side * sign, base: low, grade: high,
+                                               era: era)
                     let floor = high + 0.09 / metres
                     guard let threshold = ClassicalPaving.height(doorway.a, in: paved),
                           floor - threshold >= -0.25 / metres, floor - threshold < 0.62 / metres else { continue }
@@ -257,6 +263,7 @@ enum ClassicalWaterfront {
                                 store: store, apron: apron, boxes: quay.boxes + warehouse.boxes + step,
                                 roof: warehouse.roof, piles: quay.piles, paving: paving, deck: quay.mesh,
                                 deckSupports: quay.boxes + step,
+                                warehouseBoxes: warehouse.boxes + step,
                                 warehouseModel: translation(SIMD3(storeCentre.x, floor, storeCentre.y))
                                     * rotationY(atan2(-side.x * sign, -side.y * sign))
                                     * scaleMatrix(SIMD3(repeating: 1 / metres)))
@@ -322,14 +329,15 @@ enum ClassicalWaterfront {
         return (mesh, boxes, piles)
     }
 
-    private static func storehouse(_ p: SIMD2<Float>, facing: SIMD2<Float>, base: Float, grade: Float)
+    private static func storehouse(_ p: SIMD2<Float>, facing: SIMD2<Float>, base: Float,
+                                   grade: Float, era: Era)
         -> (boxes: [InstanceData], roof: InstanceData) {
         let angle = atan2(facing.x, facing.y)
         let side = SIMD2(facing.y, -facing.x)
         let floor = grade + 0.09 / metres
         let eave = floor + 2.55 / metres
         var boxes = [box(p, base - 0.16 / metres, floor, width: 3.96, depth: 3.39, heading: angle, colour: stone * 0.85)]
-        let plaster = SIMD3<Float>(0.77, 0.68, 0.52)
+        let plaster = era == .renaissance ? SIMD3<Float>(0.65, 0.45, 0.37) : SIMD3(0.77, 0.68, 0.52)
         for sign: Float in [-1, 1] {
             boxes.append(box(p + side * (sign * 1.84 / metres), floor, eave,
                              width: 0.28, depth: 3.39, heading: angle, colour: plaster))
