@@ -23,7 +23,12 @@ enum ClassicalFortification {
 
     static func place(towns: [Settlement], segments: [RoadBuilder.Segment], scene: WorldScene,
                       site: BronzeLayout.Site, reserved: FieldSurface.Mask, era: Era = .classical) -> [Gate] {
-        let minimumPopulation: Float = era == .medieval ? 350 : 300
+        let minimumPopulation: Float
+        switch era {
+        case .medieval: minimumPopulation = 350
+        case .renaissance: minimumPopulation = 260
+        default: minimumPopulation = 300
+        }
         let eligible = towns.filter { $0.population > minimumPopulation }.sorted { $0.id < $1.id }
         let fields = FieldSurface.Mask(mesh: scene.fieldMesh)
         var site = site
@@ -48,8 +53,9 @@ enum ClassicalFortification {
         let radius = CityBuilder.cityRadius(town.population)
         let neighbours = towns.filter { $0.id != town.id }.map { SIMD2($0.x, $0.z) }
         let limit = radius + 52 / metres
-        let search: Float = era == .medieval ? 93 : 65
-        let fractions: [Float] = era == .medieval ? [0.5, 0.25, 0.75] : [0.5]
+        let sharesApproach = era == .medieval || era == .renaissance
+        let search: Float = sharesApproach ? 93 : 65
+        let fractions: [Float] = sharesApproach ? [0.5, 0.25, 0.75] : [0.5]
         // Give neighbouring towns room for their separate approaches even
         // where both reach the same road segment.
         let separation = 38 / metres
@@ -64,13 +70,13 @@ enum ClassicalFortification {
                 guard simd_length(delta) > 0.4 / metres else { continue }
                 let outward = simd_normalize(delta)
                 for fraction in fractions {
-                    let centre = era == .medieval ? a + delta * fraction : (a + b) * 0.5
+                    let centre = sharesApproach ? a + delta * fraction : (a + b) * 0.5
                     let offset = centre - origin
                     let distance = simd_length(offset)
                     guard distance >= radius * 0.65, distance <= limit,
                           neighbours.allSatisfy({ simd_distance(centre, $0) >= distance + 3 / metres }),
                           simd_dot(outward, offset) >= distance * 0.58,
-                          (era != .medieval || earlierGates.allSatisfy({
+                          (!sharesApproach || earlierGates.allSatisfy({
                               simd_distance(centre, $0.centre) >= separation
                           })) else { continue }
                     let inside = reach(centre, along: ordered[...i].reversed())
@@ -113,20 +119,24 @@ enum ClassicalFortification {
                           site: BronzeLayout.Site, fields: FieldSurface.Mask, reserved: FieldSurface.Mask,
                           era: Era = .classical) throws -> Gate {
         let across = SIMD2(-outward.y, outward.x)
-        let width = max(3.6 / metres, roadWidth + 1.3 / metres)
+        let renaissance = era == .renaissance
+        // Gravel shoulders extend beyond the carriageway. The towers must
+        // straddle both, and each foundation still checks the submitted road.
+        let width = renaissance ? max(4.4 / metres, roadWidth * 1.8 + 1 / metres)
+            : max(3.6 / metres, roadWidth + 1.3 / metres)
         let span = rectangle(centre, along: across, length: width, depth: 3.8 / metres)
         guard !site.solid.intersectsFootprint(span),
               !site.banks.intersectsFootprint(span),
               site.river?.intersectsFootprint(span, margin: 0.7 / metres) != true,
               BronzeHome.foundationSamples(span).allSatisfy(site.dry) else { throw Rejection.bank }
 
-        let maximumFoundationRelief: Float = era == .medieval ? 1.35 : 1
+        let maximumFoundationRelief: Float = era == .classical ? 1 : 1.35
         var high = -Float.infinity
         for (a, b) in zip(route, route.dropFirst()) {
             let part = BronzeLayout.Walk(a: a, b: b)
             guard ClassicalPaving.connected(part, on: [site.roads]),
                   !site.solid.intersectsFootprint(part.outline),
-                  (era != .medieval || !site.communal.intersectsFootprint(part.outline)),
+                  (era == .classical || !site.communal.intersectsFootprint(part.outline)),
                   site.river?.intersectsFootprint(part.outline) != true else { throw Rejection.road }
             let direction = simd_normalize(b - a)
             let side = SIMD2(-direction.y, direction.x)
@@ -140,9 +150,10 @@ enum ClassicalFortification {
         guard high.isFinite else { throw Rejection.road }
         let spring = high + 3.45 / metres
         let angle = atan2(across.x, across.y)
-        let towerWidth: Float = 3.0 / metres
-        let towerDepth: Float = 4.3 / metres
-        let bayDepth: Float = 3.3 / metres
+        let towerWidth = (renaissance ? Float(3.5) : 3.0) / metres
+        let towerDepth = (renaissance ? Float(4.8) : 4.3) / metres
+        let bayDepth = (renaissance ? Float(4.2) : 3.3) / metres
+        let wallColour = renaissance ? SIMD3<Float>(0.63, 0.41, 0.30) : stone
         let streets = scene.activityStreets
 
         func support(_ p: SIMD2<Float>, length: Float, depth: Float) -> (Float, Float)? {
@@ -167,19 +178,25 @@ enum ClassicalFortification {
             guard let (base, high) = support(tower, length: towerWidth, depth: towerDepth),
                   spring - high <= 6.2 / metres else { throw Rejection.tower }
             let top = spring + 2.12 / metres
-            foundations.append(box(tower, angle, base, top - 0.27 / metres,
-                                   length: towerWidth, depth: towerDepth, tint: 0.94))
-            details.append(box(tower, angle, top - 0.27 / metres, top, length: towerWidth,
+            let course = (renaissance ? Float(0.40) : 0.27) / metres
+            foundations.append(box(tower, angle, base, top - course,
+                                   length: towerWidth, depth: towerDepth, tint: 0.94, colour: wallColour))
+            details.append(box(tower, angle, top - course, top, length: towerWidth,
                                depth: towerDepth, tint: 1.13))
-            for corner: Float in [-1, 1] {
-                for edge: Float in [-1, 1] {
-                    let p = tower + across * (corner * 1.0 / metres) + outward * (edge * 1.60 / metres)
-                    details.append(box(p, angle, top, top + 0.68 / metres,
-                                       length: 0.85 / metres, depth: 0.9 / metres, tint: 1.04))
+            if renaissance {
+                details.append(box(tower, angle, top, top + 0.40 / metres,
+                                   length: towerWidth * 0.87, depth: towerDepth * 0.86, tint: 1.03))
+            } else {
+                for corner: Float in [-1, 1] {
+                    for edge: Float in [-1, 1] {
+                        let p = tower + across * (corner * 1.0 / metres) + outward * (edge * 1.60 / metres)
+                        details.append(box(p, angle, top, top + 0.68 / metres,
+                                           length: 0.85 / metres, depth: 0.9 / metres, tint: 1.04))
+                    }
                 }
             }
-            let length: Float = 2.8 / metres
-            let depth: Float = 1.55 / metres
+            let length = (renaissance ? Float(3.2) : 2.8) / metres
+            let depth = (renaissance ? Float(2.05) : 1.55) / metres
             var spans = 0
             var previous = high
             for i in 0..<4 {
@@ -188,7 +205,8 @@ enum ClassicalFortification {
                 guard let (base, high) = support(p, length: length, depth: depth),
                       abs(high - previous) < 1.0 / metres else { break }
                 let top = high + 2.8 / metres
-                foundations.append(box(p, angle, base, top, length: length, depth: depth, tint: 0.88))
+                foundations.append(box(p, angle, base, top, length: length, depth: depth,
+                                       tint: 0.88, colour: wallColour))
                 details.append(box(p, angle, top, top + 0.18 / metres,
                                    length: length, depth: depth, tint: 1.06))
                 previous = high
@@ -211,9 +229,9 @@ enum ClassicalFortification {
     }
 
     private static func box(_ p: SIMD2<Float>, _ angle: Float, _ bottom: Float, _ top: Float,
-                            length: Float, depth: Float, tint: Float) -> InstanceData {
+                            length: Float, depth: Float, tint: Float, colour: SIMD3<Float> = stone) -> InstanceData {
         let model = translation(SIMD3(p.x, (bottom + top) * 0.5, p.y)) * rotationY(angle)
             * scaleMatrix(SIMD3(depth, top - bottom, length))
-        return InstanceData(model: model, color: SIMD4(stone * tint, 0), material: SIMD4(2, 0, 0, 0))
+        return InstanceData(model: model, color: SIMD4(colour * tint, 0), material: SIMD4(2, 0, 0, 0))
     }
 }

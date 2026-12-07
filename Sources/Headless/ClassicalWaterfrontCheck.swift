@@ -9,7 +9,8 @@ enum ClassicalWaterfrontCheck {
         init(_ message: String) { errorDescription = message }
     }
 
-    private static func inspect(_ port: ClassicalWaterfront.Port, renderer: Renderer, town: Settlement) throws {
+    private static func inspect(_ port: ClassicalWaterfront.Port, renderer: Renderer, town: Settlement,
+                                era: Era) throws {
         let scene = renderer.scene
         let submitted = renderer.submittedWaterfront(port)
         guard let landing = scene.classicalLandingMesh,
@@ -32,11 +33,18 @@ enum ClassicalWaterfrontCheck {
         else { throw Failure("Submitted landing, dry cargo apron, or storehouse does not reach the town street") }
 
         let field = scene.riverField
+        let fields = FieldSurface.Mask(mesh: scene.fieldMesh)
         for footprint in [port.route.outline, port.doorway.outline, port.apron, port.store] {
             guard BronzeHome.foundationSamples(footprint).allSatisfy({
                 scene.renderedTerrainHeight(at: $0) > 0.25 / metres
-            }), !field.intersectsFootprint(footprint), !scene.riverBankFootprint.intersectsFootprint(footprint)
+            }), !field.intersectsFootprint(footprint), !scene.riverBankFootprint.intersectsFootprint(footprint),
+                !fields.intersectsFootprint(footprint)
             else { throw Failure("The submitted waterfront places land work on wet ground") }
+        }
+        if era == .renaissance {
+            guard [port.route, port.doorway, join].allSatisfy({
+                RenaissanceSquare.isWalkable($0, on: [paving, roads, dock])
+            }) else { throw Failure("A strip of the Renaissance harbour access is disconnected") }
         }
         guard !paving.intersectsFootprint(port.store) else { throw Failure("Waterfront paving cuts through the storehouse") }
         let base = submitted.boxes[port.piles.count + 2]
@@ -89,7 +97,8 @@ enum ClassicalWaterfrontCheck {
         return RiverReviewView(seed: seed, year: year, hour: 14.2, season: 0.67,
             precipitation: 0, snow: false, animationTime: 25, eye: [xz.x, eye, xz.y],
             target: [target.x, max(0, grade) + 0.65 / metres, target.y], fov: 48,
-            width: 1440, height: 900, provenance: "CLA-07 \(name), town \(shore.town)")
+            width: 1440, height: 900,
+            provenance: "\(Era.at(year) == .renaissance ? "REN-06" : "CLA-07") \(name), town \(shore.town)")
     }
 
     private static func capture(_ view: RiverReviewView, name: String, renderer: Renderer, directory: URL) throws {
@@ -109,16 +118,26 @@ enum ClassicalWaterfrontCheck {
         var sim = Simulation(seed: seed, terrain: terrain)
         sim.advance(to: year)
         renderer.updateScene(sim)
-        guard let port = renderer.classicalPort, let town = sim.settlements.first(where: { $0.id == port.survey.shore.town })
-        else { throw Failure("The working-port fixture produced no suitable landing") }
-        try inspect(port, renderer: renderer, town: town)
+        func port(in target: Renderer) -> ClassicalWaterfront.Port? {
+            sim.era == .renaissance ? target.renaissancePort : target.classicalPort
+        }
+        guard let port = port(in: renderer), let town = sim.settlements.first(where: { $0.id == port.survey.shore.town })
+        else {
+            let shores = sim.settlements.filter { $0.isAlive && $0.population >= 100 }.flatMap {
+                ClassicalWaterfront.shores(for: $0, scene: renderer.scene)
+            }
+            let surveyed = shores.count { (try? ClassicalWaterfront.survey($0, scene: renderer.scene)) != nil }
+            throw Failure("No suitable landing at seed \(seed), year \(Int(year)); \(surveyed) of \(shores.count) shores passed the survey")
+        }
+        try inspect(port, renderer: renderer, town: town, era: sim.era)
 
         var fromEarlier = Simulation(seed: seed, terrain: terrain)
         fromEarlier.advance(to: year - 1)
         scrub.updateScene(fromEarlier)
         fromEarlier.advance(to: year)
         scrub.updateScene(fromEarlier)
-        guard let other = scrub.classicalPort else { throw Failure("The working port disappeared on scrub") }
+        guard let other = sim.era == .renaissance ? scrub.renaissancePort : scrub.classicalPort
+        else { throw Failure("The working port disappeared on scrub") }
         let sameDeck = port.deck.indices == other.deck.indices
             && port.deck.vertices.map(\.position) == other.deck.vertices.map(\.position)
         let samePaving = port.paving.indices == other.paving.indices

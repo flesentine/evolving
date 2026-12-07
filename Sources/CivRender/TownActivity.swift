@@ -75,7 +75,8 @@ struct TownActivity: Equatable {
                 end + longitudinal + side, start - longitudinal + side]
     }
 
-    static func choose(_ candidates: [[Self]], geometry: CityBuilder.Geometry, scene: WorldScene) -> [Self] {
+    static func choose(_ candidates: [[Self]], geometry: CityBuilder.Geometry, scene: WorldScene,
+                       reserved: FieldSurface.Mask = FieldSurface.Mask()) -> [Self] {
         guard !candidates.isEmpty else { return [] }
         let roads = scene.activityRoads
         let streets = scene.activityStreets
@@ -94,7 +95,7 @@ struct TownActivity: Equatable {
             solids.insertFootprint(RiverPlacement.transformed(cube, by: instance.model))
         }
 
-        var occupied = FieldSurface.Mask()
+        var occupied = reserved
         return candidates.compactMap { alternatives in
             let selected = alternatives.first { route in
                 let area = route.footprint

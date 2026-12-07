@@ -518,6 +518,58 @@ enum Geometry {
 
     /// A small cow-like quadruped: barrel body, lowered head, horns, ears,
     /// hanging tail and four legs. Authored with hooves at y = 0.
+    /// Undershot wheel with paired rims, spokes and paddles, in metres.
+    static func waterwheel() -> [Vertex] {
+        var mesh: [Vertex] = []
+        let oak = SIMD3<Float>(0.35, 0.23, 0.13)
+        let endGrain = SIMD3<Float>(0.49, 0.32, 0.18)
+        for segment in 0..<16 {
+            let turn = rotationX(Float(segment) * .pi / 8)
+            for side: Float in [-1, 1] {
+                var rim: [Vertex] = []
+                box(SIMD3(0.115, 0.49, 0.13), at: SIMD3(side * 0.36, 0, 1.27),
+                    rgb: oak, into: &rim)
+                if segment.isMultiple(of: 2) {
+                    box(SIMD3(0.09, 0.12, 1.19), at: SIMD3(side * 0.36, 0, 0.65),
+                        rgb: endGrain, into: &rim)
+                }
+                mesh += transformed(rim, turn)
+            }
+            var paddle: [Vertex] = []
+            box(SIMD3(0.88, 0.092, 0.19), at: SIMD3(0, 0, 1.25), rgb: endGrain, into: &paddle)
+            mesh += transformed(paddle, turn)
+        }
+        box(SIMD3(0.95, 0.31, 0.31), at: .zero, rgb: oak, into: &mesh)
+        return mesh
+    }
+
+    /// An adult hen in authored metres. The third pose lowers the head to peck.
+    static func hen(frame: Int) -> [Vertex] {
+        let brown = SIMD3<Float>(0.65, 0.35, 0.16)
+        let cream = SIMD3<Float>(0.78, 0.51, 0.28)
+        let comb = SIMD3<Float>(0.73, 0.14, 0.09)
+        let bill = SIMD3<Float>(0.92, 0.57, 0.12)
+        let face = frame == 2 ? SIMD3<Float>(0, 0.12, 0.30) : SIMD3<Float>(0, 0.37, 0.18)
+        let ball = sphere(rings: 4, segments: 7)
+        var vertices: [Vertex] = []
+        merge(ball, scale: SIMD3(0.23, 0.24, 0.37), at: SIMD3(0, 0.235, 0), rgb: brown, into: &vertices)
+        let neck = frame == 2 ? SIMD3<Float>(0, 0.15, 0.205) : SIMD3<Float>(0, 0.31, 0.126)
+        let neckShape = frame == 2 ? SIMD3<Float>(0.085, 0.11, 0.21) : SIMD3<Float>(0.10, 0.18, 0.12)
+        merge(ball, scale: neckShape, at: neck, rgb: cream, into: &vertices)
+        merge(ball, scale: SIMD3(0.085, 0.10, 0.10), at: face, rgb: cream, into: &vertices)
+        merge(ball, scale: SIMD3(0.032, 0.042, 0.065), at: face + SIMD3(0, 0.051, -0.005), rgb: comb, into: &vertices)
+        box(SIMD3(0.036, 0.025, 0.072), at: face + SIMD3(0, -0.015, 0.065), rgb: bill, into: &vertices)
+        merge(ball, scale: SIMD3(0.16, 0.17, 0.13), at: SIMD3(0, 0.31, -0.17), rgb: brown * 0.62, into: &vertices)
+        for side: Float in [-1, 1] {
+            merge(ball, scale: SIMD3(0.058, 0.145, 0.24), at: SIMD3(side * 0.095, 0.25, -0.025), rgb: cream, into: &vertices)
+            let step: Float = frame == 2 ? 0 : side * (frame == 0 ? -0.034 : 0.034)
+            box(SIMD3(0.022, 0.13, 0.023), at: SIMD3(side * 0.052, 0.066, step), rgb: bill, into: &vertices)
+            box(SIMD3(0.047, 0.018, 0.065), at: SIMD3(side * 0.052, 0.009, step + 0.024), rgb: bill, into: &vertices)
+            box(SIMD3(0.009, 0.009, 0.012), at: face + SIMD3(side * 0.038, 0.008, 0.017), rgb: .zero, into: &vertices)
+        }
+        return vertices
+    }
+
     static func animal(rgb: SIMD3<Float> = SIMD3(repeating: 1)) -> [Vertex] {
         var v: [Vertex] = []
 

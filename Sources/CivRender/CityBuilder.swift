@@ -37,6 +37,8 @@ enum CityBuilder {
         var medievalLots: [MedievalHome.Lots] = []
         var medievalParishes: [MedievalParish.Request] = []
         var medievalMarkets: [MedievalPublicSpace.Market] = []
+        var renaissancePlots: [String: [SIMD4<Float>: RenaissanceHome.Lot]] = [:]
+        var renaissanceSquares: [RenaissanceSquare.Request] = []
         var classicalForums: [ClassicalForum.Request] = []
         var bronzeLayout = BronzeLayout.Layout()
     }
@@ -251,7 +253,7 @@ enum CityBuilder {
         // A settlement centre can land on a distributary. Paving is not a
         // building, so it is not caught by the house filter; skip civic
         // paving when the centre square itself is wet.
-        let civicHalf = cell * (era == .renaissance ? 1.8 : era == .classical ? 1.45 : 1.5)
+        let civicHalf = cell * (era == .classical ? 1.45 : 1.5)
         let civicAngle: Float = era == .information || era == .future ? 0 : plan.axis
         let civicX = SIMD2<Float>(cos(civicAngle),sin(civicAngle)) * civicHalf
         let civicZ = SIMD2<Float>(-sin(civicAngle),cos(civicAngle)) * civicHalf
@@ -290,18 +292,9 @@ enum CityBuilder {
             geometry.streetLines.replaceSubrange(streetStart..., with: retained)
         }
 
-        // A Renaissance piazza is a larger paved civic room.
-        if centreDry, era == .renaissance {
-            let pg = terrain.interpolatedHeight(x: s.x, z: s.z)
-            if pg > 0.004 {
-                let pave = translation(SIMD3(s.x, pg + 0.0003, s.z))
-                    * rotationY(plan.axis)
-                    * scaleMatrix(SIMD3(cell * 3.6, 0.0005, cell * 3.6))
-                geometry.boxes.append(InstanceData(
-                    model: pave,
-                    color: SIMD4(SIMD3(0.70, 0.67, 0.60), 0),
-                    material: SIMD4(2, 0, 0, 0)))
-            }
+        if era == .renaissance {
+            geometry.renaissanceSquares.append(.init(town: s.id, centre: civicCentre, axis: plan.axis,
+                                                     cell: cell, quarter: historic))
         }
 
         if era == .classical {
@@ -587,8 +580,13 @@ enum CityBuilder {
             } else if era == .medieval && MedievalHome.uses(slot.district) {
                 medievalFrontages.append(slot)
             } else {
+                let original = houseModel(asset)
                 geometry.buildings[asset.path, default: []].append(InstanceData(
-                    model: houseModel(asset), color: SIMD4(tint, 0), material: SIMD4(9, 0, 0, 0)))
+                    model: original, color: SIMD4(tint, 0), material: SIMD4(9, 0, 0, 0)))
+                if era == .renaissance, slot.podium == 0, RenaissanceHome.uses(slot.district) {
+                    geometry.renaissancePlots[asset.path, default: [:]][original.columns.3] =
+                        RenaissanceHome.Lot(plot: slot, cell: cell)
+                }
             }
 
             if activity == .freight,
@@ -721,7 +719,7 @@ enum CityBuilder {
                          terrain: terrain, seed: seed, into: &geometry)
         }
 
-        if era.rawValue > Era.classical.rawValue {
+        if era.rawValue > Era.classical.rawValue && era != .renaissance {
             let ground = terrain.interpolatedHeight(x: s.x, z: s.z)
             if ground > 0.006 {
                 appendWell(s, ground: ground, seed: seed, into: &geometry)
@@ -757,41 +755,6 @@ enum CityBuilder {
         if era == .medieval && !medievalFrontages.isEmpty {
             let reserve = plots.dropFirst(placed).filter { MedievalHome.uses($0.district) }
             geometry.medievalLots.append(.init(plots: medievalFrontages + reserve, target: medievalFrontages.count))
-        }
-
-        if era == .renaissance && s.population > 260 {
-            // Wall circuits enclose whole rings of the historic core; outer
-            // rings are left as suburbs. Try progressively smaller cores if the
-            // neighbouring town leaves no room.
-            var wallLimit = Float.greatestFiniteMagnitude
-            for other in all where other.isAlive && other.id != s.id {
-                let d = simd_distance(SIMD2(other.x, other.z), SIMD2(s.x, s.z))
-                wallLimit = min(wallLimit, d * 0.44)
-            }
-
-            var wallCorePlots: [Plot] = []
-            var wallCoreRadius: Float = 0
-            let candidates = [plan.half - 1, plan.half - 2, plan.half - 3]
-                .filter { $0 >= 1 }
-            for limit in candidates {
-                let plots = plan.plots.filter { $0.ring <= limit }
-                guard !plots.isEmpty else { continue }
-                let maxDistance = plots.reduce(Float(0)) {
-                    max($0, simd_distance($1.center, SIMD2(s.x, s.z)))
-                }
-                let needed = maxDistance + plan.cell * 0.60
-                if needed <= wallLimit {
-                    wallCorePlots = plots
-                    wallCoreRadius = needed
-                    break
-                }
-            }
-            if wallCoreRadius > 0 {
-                appendWalls(s, gateAngles: plan.gates, maxRadius: wallLimit,
-                            builtRadius: wallCoreRadius, corePlots: wallCorePlots,
-                            margin: 1.04, height: 0.0064, terrain: terrain, seed: seed, into: &geometry)
-                appendBastions(s, terrain: terrain, seed: seed, into: &geometry)
-            }
         }
 
         // Industrial railway corridor.
@@ -1213,28 +1176,6 @@ enum CityBuilder {
                     lines.append(StreetLine(points: current, width: width))
                 }
             }
-        }
-    }
-
-    /// Projecting bastions on the Renaissance wall trace.
-    private static func appendBastions(_ s: Settlement,
-                                       terrain: Terrain,
-                                       seed: UInt64,
-                                       into geometry: inout Geometry) {
-        let radius = cityRadius(max(s.population, 1)) * 1.06
-        guard radius > 0.024 else { return }
-        let stone = SIMD3<Float>(0.60, 0.57, 0.50)
-        for k in stride(from: 0, to: 24, by: 3) {
-            let a = Float(k) / 24 * 2 * Float.pi
-            let p = SIMD2(s.x + cos(a) * radius, s.z + sin(a) * radius)
-            let g = terrain.heightAt(x: p.x, z: p.y)
-            guard g > 0.006, !terrain.isWater(x: p.x, z: p.y) else { continue }
-            let model = translation(SIMD3(p.x, g + 0.0035, p.y))
-                * rotationY(-a)
-                * scaleMatrix(SIMD3(0.0044, 0.0070, 0.0044))
-            geometry.boxes.append(InstanceData(
-                model: model, color: SIMD4(stone, 0),
-                material: SIMD4(2, 0, 0, 0)))
         }
     }
 
@@ -1716,91 +1657,6 @@ enum CityBuilder {
                      into: &geometry)
     }
 
-    /// The legacy Renaissance circuit and its towers.
-    private static func appendWalls(_ s: Settlement,
-                                    gateAngles: [Float],
-                                    maxRadius: Float = .greatestFiniteMagnitude,
-                                    builtRadius: Float,
-                                    corePlots: [Plot],
-                                    margin: Float = 1.12,
-                                    height: Float = 0.0060,
-                                    terrain: Terrain,
-                                    seed: UInt64,
-                                    into geometry: inout Geometry) {
-        let desired = builtRadius * margin
-        let radius = min(desired, maxRadius)
-        // Leave at least a narrow strip of open ground inside the wall; a
-        // circuit that would clip the town is worse than no wall.
-        guard radius > builtRadius * 1.01, radius > 0.024 else { return }
-
-        let segments = 20
-        var rng = SplitMix64(seed: seed
-                             ^ (UInt64(bitPattern: Int64(s.id)) &* 0x2545_F491_4F6C_DD1D))
-        let stone = SIMD3<Float>(0.58, 0.56, 0.50)
-
-        // The trace follows the outer plots rather than a perfect circle.
-        var sectorMax = [Float](repeating: 0, count: segments)
-        for plot in corePlots {
-            let d = simd_distance(plot.center, SIMD2(s.x, s.z))
-            let a = atan2(plot.center.y - s.z, plot.center.x - s.x) + 2 * Float.pi
-            let index = Int(a / (2 * Float.pi) * Float(segments)) % segments
-            sectorMax[index] = max(sectorMax[index], d)
-        }
-
-        var points: [SIMD2<Float>] = []
-        points.reserveCapacity(segments)
-        for k in 0..<segments {
-            let before = sectorMax[(k + segments - 1) % segments]
-            let here = sectorMax[k]
-            let after = sectorMax[(k + 1) % segments]
-            let local = max(here, max(before * 0.92, after * 0.92))
-            let base = max(local, builtRadius * 0.90) * margin
-            let r = min(base, maxRadius * 0.985)
-            let a = Float(k) / Float(segments) * 2 * Float.pi
-            points.append(SIMD2(s.x + cos(a) * r, s.z + sin(a) * r))
-        }
-
-        // Gate segments aligned with the roads that cross the wall.
-        var gates = Set<Int>()
-        for angle in gateAngles {
-            let turns = angle / (2 * Float.pi)
-            let wrapped = turns - floor(turns)
-            gates.insert(min(Int((wrapped * Float(segments)).rounded()), segments - 1))
-        }
-
-        for k in 0..<segments {
-            if gates.contains(k) { continue }
-            let p0 = points[k]
-            let p1 = points[(k + 1) % segments]
-            let mid = (p0 + p1) * 0.5
-            let length = simd_distance(p0, p1) * 1.08
-            let dir = simd_normalize(p1 - p0)
-
-            let ground = terrain.interpolatedHeight(x: mid.x, z: mid.y)
-            guard ground > 0.008, !terrain.isWater(x: mid.x, z: mid.y) else { continue }
-
-            let model = translation(SIMD3(mid.x, ground + height * 0.5, mid.y))
-                * rotationY(atan2(dir.x, dir.y))
-                * scaleMatrix(SIMD3(0.0014, height, length))
-            let colour = stone * (0.88 + rng.nextFloat() * 0.20)
-            geometry.boxes.append(InstanceData(model: model, color: SIMD4(colour, 0),
-                                               material: SIMD4(2, 0, 0, 0)))
-        }
-
-        for k in stride(from: 0, to: segments, by: 5) where !gates.contains(k) {
-            let p = points[k]
-            let ground = terrain.interpolatedHeight(x: p.x, z: p.y)
-            guard ground > 0.008, !terrain.isWater(x: p.x, z: p.y) else { continue }
-
-            let towerHeight: Float = 0.0090
-            let model = translation(SIMD3(p.x, ground + towerHeight * 0.5, p.y))
-                * scaleMatrix(SIMD3(0.0030, towerHeight, 0.0030))
-            geometry.boxes.append(InstanceData(model: model,
-                                               color: SIMD4(stone * 0.95, 0)))
-        }
-    }
-
-
     /// A few fishing outposts on the coast, each a hut, a pier and a moored
     /// boat. They are derived from the terrain seed, not from settlements, so
     /// the coast is inhabited even though the towns sit inland.
@@ -1808,7 +1664,7 @@ enum CityBuilder {
                                        era: Era,
                                        seed: UInt64,
                                        into geometry: inout Geometry) {
-        guard era.rawValue > Era.classical.rawValue, era != .medieval else { return }
+        guard era.rawValue > Era.renaissance.rawValue else { return }
 
         let n = terrain.size
         let step = max(n / 28, 1)
