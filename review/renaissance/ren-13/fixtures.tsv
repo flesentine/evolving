@@ -2,7 +2,7 @@ fixture	status
 square	PASS
 gate	PASS
 harbour	PASS
-traffic	FAIL
+traffic	PASS
 props	PASS
 people	PASS
 yard	PASS

@@ -27,14 +27,14 @@ EVOLVING_DEV=1 EVOLVING_REVIEW_VIEW="$PWD/review/renaissance/ren-13/views/port-s
 
 All 44 paired checks passed for seeds 1–11 at years 5600 and 6210. Settlement counts, river meshes, and submitted terrain hashes matched, and the two builds produced identical river diagnostics. Renaissance house placement intentionally changed the city geometry at year 5600. The submitted mill and waterfront have separate geometry checks.
 
-[Paired matrix](check-matrix.tsv) · [Per-seed results](seed-results.tsv) · [Initial fixture results](fixtures.tsv)
+[Paired matrix](check-matrix.tsv) · [Per-seed results](seed-results.tsv) · [Fixture results](fixtures.tsv)
 
 Build, verification, and installation passed. The installed saver presented 51 frames in its short smoke test. Player and Timeline launched, and Timeline passed its navigation check. Installed captures include the [inland district](installed/inland-overhead-daylight.jpg), [rain at the quay](installed/port-street-rain.jpg), and [Industrial mill](installed/industrial-daylight.jpg).
 
-Nine targeted fixtures passed. The traffic fixture's dry route and berth checks passed, but its draw check still expected the cart ox to be the sole animal in its batch. The test now compares the complete batch, including the pasture cattle. The corrected fixture is pending a rerun.
+All ten targeted fixtures passed. The corrected traffic fixture verified the cart ox and pasture cattle together in their shared draw batch, along with the boat, axle, berth, and lane checks.
 
 ## Performance and release
 
 The display locked before the first timed baseline frame. The matched 60-second presentation runs and Industrial first-display comparison remain pending. The 51-frame smoke test is a separate launch check. The candidate narrows the Industrial source replay, and the exact-transition fixture still passes.
 
-The release remains in draft. The authoring scripts require the protected maintainer path. Epic 6 requires review, CI, and verification of the landed build.
+The release evidence is on the local feature branch. Publish the draft PR once GitHub push authentication is available. The authoring scripts require the protected maintainer path. Epic 6 requires review, CI, and verification of the landed build.
