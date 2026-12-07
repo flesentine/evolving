@@ -33,8 +33,22 @@ Build, verification, and installation passed. The installed saver presented 51 f
 
 All ten targeted fixtures passed. The corrected traffic fixture verified the cart ox and pasture cattle together in their shared draw batch, along with the boat, axle, berth, and lane checks.
 
-## Performance and release
+## Native performance
 
-The display locked before the first timed baseline frame. The matched 60-second presentation runs and Industrial first-display comparison remain pending. The 51-frame smoke test is a separate launch check. The candidate narrows the Industrial source replay, and the exact-transition fixture still passes.
+Both builds rendered the same saved scene on the Apple M3 Pro at 2560 × 1600. The two Renaissance scenes ran for 60 seconds. The Industrial view used a four-second window to check first display. Frame rates come from actual Metal presentations.
 
-The release evidence is on the local feature branch. Publish the draft PR once GitHub push authentication is available. The authoring scripts require the protected maintainer path. Epic 6 requires review, CI, and verification of the landed build.
+| View | Year | Window | Baseline first display | Candidate first display | Baseline fps | Candidate fps |
+|---|---:|---:|---:|---:|---:|---:|
+| Inland approach | 6190 | 60 s | 4.76 s | 6.73 s | 30.54 | 57.56 |
+| Port landing | 5750 | 60 s | 5.26 s | 5.68 s | 30.04 | 32.80 |
+| Industrial mill | 6210 | 4 s | 2.74 s | 6.99 s | 29.94 | 31.68 |
+
+Both Renaissance views met the sustained 30 fps target. In reverse-order runs, first display remained slower inland (4.40 → 5.67 s) and in Industrial (2.80 → 7.92 s). The port delay grew from 8% in the original pair to 24% in reverse order.
+
+Native startup samples showed Renaissance layout work and earlier Classical and Medieval landmark reconstruction on the main thread. In the Industrial sample, the renderer spent 360 samples in the first Industrial boundary replay, split between preparing the earlier layouts (165) and building the year-6199 source layout (195). The candidate skips source-year livestock and draw uploads once landmark placement is known. The exact-transition fixture still passes. The remaining first-display cost is visible in both run orders.
+
+[Presentation timing](native-performance.tsv) · [Reverse-order first-display timing](reverse-startup.tsv)
+
+## Release
+
+[PR #57](https://github.com/flesentine/evolving/pull/57) carries this gallery and the tested runtime. The authoring scripts require the protected maintainer path. Epic 6 closes after review, the required checks, and verification of the landed build.
