@@ -1,0 +1,24 @@
+{
+  "animationTime" : 3.695817,
+  "eye" : [
+    0.07316195,
+    0.019622386,
+    -0.2440746
+  ],
+  "fov" : 37,
+  "height" : 900,
+  "hour" : 16.2,
+  "precipitation" : 0,
+  "provenance" : "REN-09 measuring-motion",
+  "schemaVersion" : 1,
+  "season" : 0.64,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    0.07988949,
+    0.018222386,
+    -0.24531566
+  ],
+  "width" : 1440,
+  "year" : 5750
+}

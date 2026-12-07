@@ -1,0 +1,24 @@
+{
+  "animationTime" : 19.830645,
+  "eye" : [
+    0.59164476,
+    0.008176554,
+    -0.33301276
+  ],
+  "fov" : 45,
+  "height" : 900,
+  "hour" : 13.7,
+  "precipitation" : 0,
+  "provenance" : "REN-07 cart",
+  "schemaVersion" : 1,
+  "season" : 0.64,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    0.5941159,
+    0.0039644935,
+    -0.3389139
+  ],
+  "width" : 1440,
+  "year" : 5750
+}

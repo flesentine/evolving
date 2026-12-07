@@ -1,0 +1,24 @@
+{
+  "animationTime": 17.4,
+  "eye": [
+    -0.18411326244,
+    0.043696269999999995,
+    0.1753571034
+  ],
+  "fov": 41,
+  "height": 800,
+  "hour": 19.2,
+  "precipitation": 0,
+  "provenance": "REN-13 inland-street-dusk",
+  "schemaVersion": 1,
+  "season": 0.61,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    -0.1956592,
+    0.022696269999999998,
+    0.15412761
+  ],
+  "width": 1280,
+  "year": 6190
+}

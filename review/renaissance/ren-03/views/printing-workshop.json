@@ -1,0 +1,24 @@
+{
+  "animationTime": 17.4,
+  "eye": [
+    -0.12143582814,
+    0.048730135,
+    0.10838547026
+  ],
+  "fov": 41,
+  "height": 800,
+  "hour": 13.4,
+  "precipitation": 0,
+  "provenance": "REN-03 printing-workshop at street level",
+  "schemaVersion": 1,
+  "season": 0.61,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    -0.14503247,
+    0.027730135,
+    0.113600686
+  ],
+  "width": 1280,
+  "year": 6190
+}

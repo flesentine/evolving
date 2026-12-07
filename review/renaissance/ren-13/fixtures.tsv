@@ -1,0 +1,11 @@
+fixture	status
+square	PASS
+gate	PASS
+harbour	PASS
+traffic	FAIL
+props	PASS
+people	PASS
+yard	PASS
+mill	PASS
+medieval-continuity	PASS
+industrial-continuity	PASS

@@ -1,0 +1,24 @@
+{
+  "animationTime" : 5,
+  "eye" : [
+    0.23096877,
+    0.0280507,
+    -0.15511395
+  ],
+  "fov" : 49,
+  "height" : 900,
+  "hour" : 13.1,
+  "precipitation" : 0,
+  "provenance" : "REN-11 working mill on reach 0",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    0.24341834,
+    0.0197007,
+    -0.14740042
+  ],
+  "width" : 1440,
+  "year" : 6100
+}

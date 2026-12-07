@@ -1,0 +1,24 @@
+{
+  "animationTime" : 17.4,
+  "eye" : [
+    -0.17807205,
+    0.04437236,
+    -0.17348805
+  ],
+  "fov" : 49,
+  "height" : 900,
+  "hour" : 13.4,
+  "precipitation" : 0,
+  "provenance" : "REN-04 square",
+  "schemaVersion" : 1,
+  "season" : 0.61,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    -0.18597323,
+    0.01837236,
+    -0.16930738
+  ],
+  "width" : 1440,
+  "year" : 6190
+}

@@ -1,0 +1,24 @@
+{
+  "animationTime": 17.4,
+  "eye": [
+    -0.10100486,
+    0.086654386,
+    0.19619987
+  ],
+  "fov": 52,
+  "height": 800,
+  "hour": 19.2,
+  "precipitation": 0,
+  "provenance": "REN-13 inland-overhead-dusk",
+  "schemaVersion": 1,
+  "season": 0.61,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    -0.11300486,
+    0.022654386,
+    0.17819987
+  ],
+  "width": 1280,
+  "year": 6190
+}

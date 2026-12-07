@@ -1,0 +1,24 @@
+{
+  "animationTime" : 23.850185,
+  "eye" : [
+    0.5956904,
+    0.006,
+    -0.35684487
+  ],
+  "fov" : 45,
+  "height" : 900,
+  "hour" : 13.7,
+  "precipitation" : 0,
+  "provenance" : "REN-07 boat",
+  "schemaVersion" : 1,
+  "season" : 0.64,
+  "seed" : 1,
+  "snow" : false,
+  "target" : [
+    0.6015031,
+    0.00065,
+    -0.34772277
+  ],
+  "width" : 1440,
+  "year" : 5750
+}

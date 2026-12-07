@@ -107,9 +107,13 @@ enum RenaissanceTrafficCheck {
                 guard items.hulls.map(\.model) == [boat.model(at: time)],
                       items.sails.map(\.model) == [boat.model(at: time)],
                       items.cart.map(\.model) == cart.pose(at: time).map({ [$0] }),
-                      let ox = cart.ox(at: time),
-                      renderer.submittedLivestock(ox.pose).map(\.model) == [ox.instance.model]
+                      let ox = cart.ox(at: time)
                 else { throw Failure("Submitted traffic differs from the planned or replayed poses") }
+                let pasture = renderer.renaissanceHerds.map { $0.placement(at: time, in: renderer.scene) }
+                let expected = pasture.filter { $0.pose == ox.pose }.map(\.instance.model) + [ox.instance.model]
+                guard renderer.submittedLivestock(ox.pose).map(\.model) == expected else {
+                    throw Failure("The cart ox and pasture cattle differ from the submitted livestock batch")
+                }
             }
         }
         let boatTime = boat.period - boat.phase + 0.85

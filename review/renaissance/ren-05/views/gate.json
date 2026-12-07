@@ -1,0 +1,24 @@
+{
+  "animationTime" : 17.4,
+  "eye" : [
+    -0.06430203,
+    0.040848237,
+    -0.081783734
+  ],
+  "fov" : 49,
+  "height" : 900,
+  "hour" : 13.4,
+  "precipitation" : 0,
+  "provenance" : "REN-05 gate",
+  "schemaVersion" : 1,
+  "season" : 0.61,
+  "seed" : 3,
+  "snow" : false,
+  "target" : [
+    -0.07963447,
+    0.03033933,
+    -0.102781735
+  ],
+  "width" : 1440,
+  "year" : 6190
+}
