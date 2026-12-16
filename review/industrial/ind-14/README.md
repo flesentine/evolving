@@ -1,6 +1,6 @@
 # IND-14 · Industrial release review
 
-Compare the Renaissance release `c756c0fc9ebd53f7946e9272d84692af66017406` on the **left** with Industrial runtime `13621437cd21cfe766e4dba39f42c7a29797efe9` on the **right**. The evidence commit adds only review files. Each pair uses the same saved view, including animation time, with byte-identical replay records. The JPEGs are scaled from native Metal renders.
+Compare the Renaissance release `c756c0fc9ebd53f7946e9272d84692af66017406` on the **left** with Industrial runtime `13621437cd21cfe766e4dba39f42c7a29797efe9` on the **right**. The original evidence commit adds only review files. See the optimization follow-up below for subsequent changes. Each pair uses the same saved view, including animation time, with byte-identical replay records. The JPEGs are scaled from native Metal renders.
 
 ## Gallery
 
@@ -72,7 +72,7 @@ Launch a reviewed view from the repository root.
 EVOLVING_DEV=1 EVOLVING_REVIEW_VIEW="$PWD/review/industrial/ind-14/views/middle-street-rain.json" "$HOME/Applications/Evolving Timeline.app/Contents/MacOS/EvolvingTimeline"
 ```
 
-## Native presentation and startup
+## Original native presentation and startup
 
 [All five matched runs, elapsed seconds and frame counts](native-performance.tsv)
 
@@ -86,6 +86,26 @@ Apple M3 Pro, 2560 × 1600. The same Timeline-identified host loaded each saver 
 
 All three exceeded 30 fps. Both later years exceeded the 10% startup investigation threshold in both orders. The initial middle-year candidate interval was 59.995 seconds, which tripped the duration assertion. Both repeat pairs requested 60.25 seconds and recorded at least 60 seconds per run. The original measurements remain in the table file.
 
-Additional macOS process sampling during setup, separate from frame timing, found that street clearance was the largest named Industrial cost. The final five-second windows sampled every 3 ms starting six seconds after launch. There were 131 samples in `WorldScene.clipIndustrialStreets` at 6800 and 169 at 7390, including polygon clipping in `FieldSurface.exclude`. This accounts for part of the delay. House and works placement also contributed. Simulation replay itself took milliseconds. Keep the clearance checks intact when optimizing the second street mesh pass. The startup regression remains open.
+Additional macOS process sampling during setup, separate from frame timing, found that street clearance was the largest named Industrial cost. The final five-second windows sampled every 3 ms starting six seconds after launch. There were 131 samples in `WorldScene.clipIndustrialStreets` at 6800 and 169 at 7390, including polygon clipping in `FieldSurface.exclude`. This accounts for part of the delay. House and works placement also contributed. Simulation replay itself took milliseconds. Keep the clearance checks intact when optimizing the second street mesh pass. This result prompted the optimization below.
 
 Review and CI must target the published head. Verify the merged installer separately before closing the release epic.
+
+## Startup optimization follow-up
+
+[Setup measurements](startup-setup.tsv) · [66 paired checks](startup-checks.tsv)
+
+Street clipping now processes independent triangle batches concurrently. The merge preserves source order and triangle winding. The shared convex clipper removes adjacent duplicates as it emits vertices. Strictly convex triangles and quads can recover the original hull order directly. Collinear, backtracking and larger polygons still use the general hull.
+
+Using the same 2560 × 1600 daylight overhead scenes on the M3 Pro, the following times span the terrain completion log to Metal initialization. Each scene ran once per version, in the order shown.
+
+| Year | Renaissance | Original Industrial | Optimized Industrial | Change vs Renaissance |
+|---|---:|---:|---:|---:|
+| 6210 | 6.080 s | 6.891 s | 4.618 s | −24.05% |
+| 6800 | 6.954 s | 8.082 s | 5.536 s | −20.39% |
+| 7390 | 7.713 s | 8.874 s | 6.070 s | −21.30% |
+
+Build, verification and installation passed. The installed saver ran, Player loaded Metal and Timeline navigation and six scene loads passed. The Mac was locked during the presentation attempt. First display, sustained 60-second measurements and fresh installed screenshots still need an unlocked desktop. Earlier presentation results apply to the original Industrial build only.
+
+All 66 determinism and river comparisons against the original Industrial build matched byte for byte, including submitted terrain and river hashes at years 2336, 6800 and 7410 across seeds 1–11. The Industrial fixtures and both era transitions passed. A separate comparison of 200,000 seeded polygon cuts against the old Swift implementation matched vertex order and all vertex attributes.
+
+Of 27 saved render pairs, 25 matched byte for byte immediately. The middle island rain view differed by up to two RGB levels on its first capture and matched on repeat. The late island daylight view differed on repeat in 399 of 3,888,000 RGB components, by at most 13 levels. No visible shape change was apparent on inspection. The cause of that small difference remains unconfirmed.

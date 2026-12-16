@@ -35,20 +35,21 @@ enum RiverPolygon {
         func distance(_ v: Vertex) -> Double {
             (cross(edge, point(v) - a) + margin * simd_length(edge)) * (inside ? 1 : -1)
         }
-        var output: [Vertex] = []
+        var clean: [Vertex] = []
+        clean.reserveCapacity(polygon.count + 1)
+        func emit(_ v: Vertex) {
+            if let last = clean.last, simd_length(point(v) - point(last)) <= epsilon { return }
+            clean.append(v)
+        }
         var previous = polygon.last!, dp = distance(previous)
         for current in polygon {
             let dc = distance(current)
             if (dp >= 0) != (dc >= 0) {
-                output.append(interpolate(previous, current, Float(dp / (dp - dc))))
+                emit(interpolate(previous, current, Float(dp / (dp - dc))))
             }
-            if dc >= 0 { output.append(current) }
-            previous = current; dp = dc
-        }
-        var clean: [Vertex] = []
-        for v in output {
-            if let last = clean.last, simd_length(point(v) - point(last)) <= epsilon { continue }
-            clean.append(v)
+            if dc >= 0 { emit(current) }
+            previous = current
+            dp = dc
         }
         if clean.count > 1, simd_length(point(clean[0]) - point(clean.last!)) <= epsilon {
             clean.removeLast()
@@ -57,7 +58,37 @@ enum RiverPolygon {
         // interpolation can leave micron-wide backtracking chains; recover
         // the convex exterior of this *convex clip result* before another cut.
         // This is never used to convexify the complete junction union.
-        let sorted = clean.sorted { point($0).x == point($1).x ? point($0).y < point($1).y : point($0).x < point($1).x }
+        guard clean.count >= 3 else { return [] }
+        func precedes(_ a: Vertex, _ b: Vertex) -> Bool {
+            point(a).x == point(b).x ? point(a).y < point(b).y : point(a).x < point(b).x
+        }
+        // Most clips are triangles or quads. For a strictly convex cycle the
+        // monotone chain is just the CCW cycle starting at the leftmost low
+        // vertex. Keep the general hull for collinear or backtracking edges.
+        if clean.count <= 4 {
+            let n = clean.count
+            var first = 0
+            var direction = 0
+            for i in clean.indices {
+                if precedes(clean[i], clean[first]) { first = i }
+                let a = point(clean[i]), b = point(clean[(i + 1) % n])
+                let turn = cross(b - a, point(clean[(i + 2) % n]) - b)
+                let sign = turn > 0 ? 1 : (turn < 0 ? -1 : 0)
+                if sign == 0 || (i > 0 && direction != sign) {
+                    direction = 0
+                    break
+                }
+                direction = sign
+            }
+            if direction != 0 {
+                if first != 0 || direction < 0 {
+                    let ordered = (0..<n).map { clean[(first + direction * $0 + n) % n] }
+                    clean = ordered
+                }
+                return abs(area(clean)) > areaEpsilon ? clean : []
+            }
+        }
+        let sorted = clean.sorted(by: precedes)
         func chain(_ values: [Vertex]) -> [Vertex] {
             var result: [Vertex] = []
             for v in values {
@@ -68,7 +99,6 @@ enum RiverPolygon {
             }
             return result
         }
-        guard sorted.count >= 3 else { return [] }
         var lower = chain(sorted), upper = chain(Array(sorted.reversed()))
         lower.removeLast(); upper.removeLast()
         let hull = lower + upper
