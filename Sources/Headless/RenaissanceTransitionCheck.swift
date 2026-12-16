@@ -90,14 +90,32 @@ enum RenaissanceTransitionCheck {
             terrain: scene.terrain, seed: seed, riverField: scene.riverField,
             renderedGround: scene.renderedTerrainHeight(at:), renderedTint: scene.renderedTerrainTint(at:))
         let uploaded = Dictionary(grouping: direct.submittedBuildings(), by: \.path)
+        for replay in [scrub, jumped] {
+            let other = Dictionary(grouping: replay.submittedBuildings(), by: \.path)
+            guard uploaded.keys == other.keys, uploaded.keys.allSatisfy({ path in
+                same(uploaded[path, default: []].map(\.instance), other[path, default: []].map(\.instance))
+            }) else { throw Failure("Industrial building transforms changed across access paths") }
+            let directWalks = direct.industrialAccess + [direct.industrialMillAccess].compactMap { $0 }
+            let otherWalks = replay.industrialAccess + [replay.industrialMillAccess].compactMap { $0 }
+            guard directWalks.count == otherWalks.count,
+                  zip(directWalks, otherWalks).allSatisfy({ $0.walk.a == $1.walk.a && $0.walk.b == $1.walk.b }) else {
+                throw Failure("Industrial approaches changed across access paths")
+            }
+        }
         for path in scene.buildingMeshes.map(\.path) {
+            if IndustrialHome.allCases.contains(where: { $0.path == path })
+                || IndustrialWorks.allCases.contains(where: { $0.path == path }) { continue }
             let bounds = RiverPlacement.authoredBounds(path)
             var expected = baseline.buildings[path, default: []].filter {
                 !clearance.intersectsFootprint(RiverPlacement.transformed(bounds, by: $0.model))
             }
             if path == RenaissanceHome.workshop.path, let workshop = retained.workshop { expected.append(workshop) }
             let actual = uploaded[path, default: []].map(\.instance)
-            guard same(expected, actual) else { throw Failure("Industrial \(path) changed outside the reservation") }
+            let lots = baseline.industrialPlots[path, default: [:]]
+            let required = expected.filter { lots[$0.model.columns.3] == nil }
+            let unchanged = actual.filter { lots[$0.model.columns.3] == nil }
+            guard same(required, unchanged), actual.allSatisfy({ item in expected.contains { same(item, $0) } })
+            else { throw Failure("Industrial \(path) changed outside the reservation or housing plots") }
         }
 
         let metres = RiverGraph.metresPerUnit

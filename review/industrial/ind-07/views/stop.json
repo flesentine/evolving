@@ -1,0 +1,24 @@
+{
+  "animationTime": 10,
+  "eye": [
+    0.004053020000000001,
+    0.023600000000000003,
+    -0.274819
+  ],
+  "fov": 54,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-07 stop",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    -0.012808979999999998,
+    0.0176,
+    -0.285574
+  ],
+  "width": 1440,
+  "year": 6210
+}

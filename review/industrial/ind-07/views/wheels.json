@@ -1,0 +1,24 @@
+{
+  "animationTime": 10,
+  "eye": [
+    -0.004218529999999998,
+    0.0193,
+    -0.28602525
+  ],
+  "fov": 54,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-07 wheels",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    -0.010120229999999997,
+    0.0176,
+    -0.28978950000000003
+  ],
+  "width": 1440,
+  "year": 6210
+}

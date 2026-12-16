@@ -1,0 +1,24 @@
+{
+  "animationTime" : 5.0316076,
+  "eye" : [
+    0.6995421,
+    0.006944767,
+    0.20284058
+  ],
+  "fov" : 24,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "IND-09 barrel-motion",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.69979185,
+    0.0039647673,
+    0.19506513
+  ],
+  "width" : 1440,
+  "year" : 6800
+}

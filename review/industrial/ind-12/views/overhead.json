@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    0.18725789674,
+    0.069387512,
+    -0.14064634796
+  ],
+  "fov": 54,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-12 overhead",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 6,
+  "snow": false,
+  "target": [
+    0.18179911,
+    0.020387512,
+    -0.1344656
+  ],
+  "width": 1440,
+  "year": 7250
+}

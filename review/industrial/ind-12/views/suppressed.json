@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    0.119,
+    0.051,
+    0.08
+  ],
+  "fov": 54,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-12 suppressed",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 6,
+  "snow": false,
+  "target": [
+    0.12707971,
+    0.02793216,
+    0.1003248
+  ],
+  "width": 1440,
+  "year": 7099
+}

@@ -61,9 +61,11 @@ enum ClassicalApproach {
         return nil
     }
 
-    private static func ramp(_ walk: BronzeLayout.Walk, scene: WorldScene, site: BronzeLayout.Site,
-                             streets: FieldSurface.Mask, fields: FieldSurface.Mask, occupied: FieldSurface.Mask)
+    static func ramp(_ walk: BronzeLayout.Walk, scene: WorldScene, site: BronzeLayout.Site,
+                     streets: FieldSurface.Mask, fields: FieldSurface.Mask, occupied: FieldSurface.Mask,
+                     raisedNetwork: FieldSurface.Mask? = nil)
         -> ([SIMD2<Float>], ClassicalPaving.MeshData)? {
+        let network = raisedNetwork ?? site.roads
         let length = simd_distance(walk.a, walk.b)
         let forward = (walk.b - walk.a) / length
         let across = SIMD2(-forward.y, forward.x)
@@ -85,9 +87,9 @@ enum ClassicalApproach {
         for fraction: Float in [0, 0.25, 0.5, 0.75, 1] {
             let origin = walk.a + across * (fraction * width - lane)
             func point(_ x: Float) -> SIMD2<Float> { origin + forward * x }
-            guard let roadExit = position.firstIndex(where: { !site.roads.covers(point($0)) }), roadExit > 0,
+            guard let roadExit = position.firstIndex(where: { !network.covers(point($0)) }), roadExit > 0,
                   let streetEntry = position[roadExit...].first(where: { streets.covers(point($0)) }),
-                  let road = site.roads.height(at: point(position[roadExit - 1])) else { return nil }
+                  let road = network.height(at: point(position[roadExit - 1])) else { return nil }
             let start = (position[roadExit - 1] + position[roadExit]) * 0.5
             let lift = road - site.ground(point(start)) - FieldSurface.cropLift
             guard streetEntry - start > 0.35 / metres, lift >= -0.03 / metres,
@@ -98,7 +100,7 @@ enum ClassicalApproach {
         let patches = [(-apron, -lane), (-lane, lane), (lane, apron)].map {
             ClassicalPaving.patch(strip($0.0, $0.1), centre: walk.a, across: across, colour: colour)
         }
-        var mesh = ClassicalPaving.drape(patches, scene: scene, streets: streets)
+        var mesh = ClassicalPaving.drape(patches, scene: scene, streets: streets, roads: raisedNetwork)
         guard !mesh.indices.isEmpty else { return nil }
         for i in mesh.vertices.indices {
             let p = mesh.vertices[i].position
@@ -115,7 +117,7 @@ enum ClassicalApproach {
             let side = min(1, max(0, (apron - abs(lateral)) / shoulder))
             mesh.vertices[i].position.y += lift * taper * side
         }
-        let masks = [mesh.mask, site.roads, streets]
+        let masks = [mesh.mask, network, streets]
         for offset: Float in [-0.4, 0, 0.4] {
             let side = across * offset / metres
             guard ClassicalPaving.connected(.init(a: walk.a + side, b: walk.b + side), on: masks) else { return nil }

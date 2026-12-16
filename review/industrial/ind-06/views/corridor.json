@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.05361053563447934,
+    0.05080108562422173,
+    -0.2866900733099356
+  ],
+  "fov": 54,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-06 freight corridor from overhead",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    -0.0187243245,
+    0.016361067,
+    -0.27630006500000004
+  ],
+  "width": 1440,
+  "year": 6210
+}

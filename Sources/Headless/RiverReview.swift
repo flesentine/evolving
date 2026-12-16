@@ -35,7 +35,16 @@ enum RiverReview {
         renderer.cameraOverride = Renderer.Camera(eye: SIMD3(record.eye[0], record.eye[1], record.eye[2]),
             target: SIMD3(record.target[0], record.target[1], record.target[2]), fov: record.fov)
         renderer.showsClassicalReference = classicalReference
+        if ProcessInfo.processInfo.environment["EVOLVING_IND12_CHECK"] == "scrub" {
+            var prior = Simulation(seed: record.seed, terrain: terrain)
+            prior.advance(to: 7099)
+            renderer.updateScene(prior)
+            try IndustrialStationCheck.run(renderer, year: prior.year, expected: false)
+        }
         renderer.updateScene(simulation)
+        if let mode = ProcessInfo.processInfo.environment["EVOLVING_IND12_CHECK"] {
+            try IndustrialStationCheck.run(renderer, year: record.year, expected: mode != "suppressed")
+        }
         if classicalReference && renderer.classicalReferenceStage == nil {
             throw SnapshotError.write("CLA-01 prototype is unavailable for this saved view")
         }
@@ -85,6 +94,21 @@ enum RiverReview {
             else { throw SnapshotError.write("REN-01 needs a submitted print shop, connected approach, and inherited manor") }
             print("PASS Pelorgate print shop and exact inherited manor submitted")
             print("Renaissance reference centre \(stage.centre.x) \(stage.centre.y) \(stage.centre.z), facing \(stage.forward.x) \(stage.forward.y)")
+        }
+        if IndustrialReference.enabled && record.seed == 1 && record.year == 6210 {
+            try checkIndustrialReference(renderer)
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_IND03_CHECK"] == "1" {
+            try IndustrialHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]))
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_IND04_CHECK"] == "1" {
+            try IndustrialAccessCheck.run(renderer)
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_IND05_CHECK"] == "1" {
+            try IndustrialWorksCheck.run(renderer, seed: record.seed)
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_IND06_CHECK"] == "1" {
+            try IndustrialRailCheck.run(renderer)
         }
         if ProcessInfo.processInfo.environment["EVOLVING_REN03"] == "1" {
             let scene = renderer.scene
@@ -138,6 +162,12 @@ enum RiverReview {
             let output = directory.appendingPathComponent(mode + ".png")
             _ = try Snapshot.write(renderer: renderer, width: record.width, height: record.height,
                 time: record.animationTime, to: output)
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_IND11_CHECK"] == "1" {
+                try IndustrialAtmosphereCheck.run(renderer, time: record.animationTime, rain: record.precipitation)
+            }
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_IND07_CHECK"] == "1" {
+                try IndustrialTrainCheck.run(renderer, time: record.animationTime)
+            }
             try verifyCapture(record, renderer: renderer)
             print("wrote \(output.path)")
         }
@@ -147,6 +177,32 @@ enum RiverReview {
                 field: renderer.scene.riverField, directory: directory.appendingPathComponent("junction-ids"))
         }
         print("review view: \(record.provenance), seed \(record.seed), year \(record.year)")
+    }
+
+    private static func checkIndustrialReference(_ renderer: Renderer) throws {
+        guard let stage = renderer.industrialReferenceStage,
+              let landmark = renderer.industrialRenaissanceLandmark, let mill = landmark.mill else {
+            throw SnapshotError.write("IND-01 could not fit a supported street near the Zorenfell mill")
+        }
+        var submitted = CityBuilder.Geometry()
+        _ = renderer.readSubmittedStaticInstances(into: &submitted)
+        let scene = renderer.scene
+        let footprint = RiverPlacement.transformed(RiverPlacement.authoredBounds(IndustrialReference.path),
+                                                   by: stage.shop.model)
+        let bounds = try CivMesh.bounds(named: IndustrialReference.path + ".civmesh")
+        let base = (stage.shop.model * SIMD4(0, bounds.min.y, 0, 1)).y
+        guard submitted.buildings[IndustrialReference.path, default: []].contains(where: { $0.model == stage.shop.model }),
+              stage.worker.allSatisfy({ part in submitted.boxes.contains(where: { $0.model == part.model }) }),
+              footprint.count == 4, !scene.riverField.intersectsFootprint(footprint),
+              !scene.riverBankFootprint.intersectsFootprint(footprint),
+              BronzeHome.foundationSamples(footprint).allSatisfy({ scene.renderedTerrainHeight(at: $0) >= base }),
+              ClassicalPaving.connected(stage.approach, on: [scene.activityStreets]),
+              mill.boxes.allSatisfy({ piece in submitted.boxes.contains(where: { $0.model == piece.model }) }),
+              submitted.gables.contains(where: { $0.model == mill.roof.model }) else {
+            throw SnapshotError.write("IND-01 submitted frontage, worker, ground contact, access, or mill failed")
+        }
+        print("PASS IND-01 submitted frontage and worker, grounded foundations, connected approach, and inherited mill")
+        print("IND-01 centre \(stage.centre.x) \(stage.centre.y) \(stage.centre.z), front \(stage.forward.x) \(stage.forward.y)")
     }
 
     private static func verifyCapture(_ expected: RiverReviewView, renderer: Renderer) throws {

@@ -168,6 +168,20 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var medievalFarms: [MedievalFarm.Holding] = []
     private(set) var medievalAccess: [MedievalPublicSpace.Access] = []
     private(set) var renaissanceReferenceStage: MedievalReference.Stage?
+    private(set) var industrialReferenceStage: MedievalReference.Stage?
+    private(set) var industrialAccess: [IndustrialAccess.Link] = []
+    private(set) var industrialMillAccess: IndustrialAccess.Link?
+    private(set) var industrialRail: IndustrialRail.Plan? {
+        didSet { freight = industrialRail.flatMap { IndustrialTrain($0.rows) } }
+    }
+    private(set) var freight: IndustrialTrain?
+    private(set) var industrialCart: IndustrialCart.Route?
+    private(set) var industrialPeople: [IndustrialPeople.Routine] = []
+    private(set) var industrialWharf: ClassicalWaterfront.Port?
+    private(set) var industrialStation: IndustrialStation.Placement?
+    private(set) var modernIndustrial: IndustrialInheritance.Retained?
+    private var industrialBoundary: (seed: UInt64, buildings: [IndustrialInheritance.Landmark])?
+    private(set) var industrialWorks: [IndustrialWorks.Placement] = []
     private(set) var renaissanceSquares: [RenaissanceSquare.Placement] = []
     private(set) var renaissanceGates: [ClassicalFortification.Gate] = []
     private(set) var renaissanceApproaches: [ClassicalApproach.Link] = []
@@ -374,6 +388,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var hearthSources: [HearthEffects.Source] = []
     private(set) var submittedHearthLights: [SIMD4<Float>] = []
     private var submittedHearthPuffCount = 0
+    private var industrialPuffRange = 0..<0
     private var submittedBathPuffCount = 0
     private var carPaths: [CarPath] = []
     private var boatPaths: [BoatPath] = []
@@ -718,6 +733,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             prepareInheritance(for: boundary)
             buildScene(boundary, refreshRoads: true, recordingBoundary: true)
         }
+        if era == .modern, industrialBoundary?.seed != simulation.seed {
+            var boundary = Simulation(seed: simulation.seed, terrain: simulation.terrain)
+            boundary.advance(to: IndustrialInheritance.boundaryYear)
+            prepareInheritance(for: boundary)
+            buildScene(boundary, refreshRoads: true, recordingBoundary: true)
+        }
     }
 
     private func buildScene(_ simulation: Simulation, refreshRoads: Bool, recordingBoundary: Bool) {
@@ -862,6 +883,12 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         industrialRenaissanceLandmark = nil
         industrialInheritanceRejections = [:]
+        industrialRail = nil
+        industrialStation = nil
+        if simulation.era == .industrial {
+            setRailPath([])
+            try? scene.rebuildRail([], color: .zero)
+        }
         if simulation.era == .industrial, let cached = landmarksAtIndustrialBoundary {
             let trees = renderedTreeOrigins()
             var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
@@ -887,12 +914,21 @@ final class Renderer: NSObject, MTKViewDelegate {
         // The streets inside each town follow the same terrain-hugging ribbon
         // as the island roads, at town scale.
         let streetStyle = Renderer.roadStyle(for: simulation.era)
+        let industrialReviewMill = IndustrialReference.enabled && simulation.seed == 1 && simulation.year == 6210
+            ? industrialRenaissanceLandmark?.mill : nil
+        let industrialDrapedStreets = industrialReviewMill.map {
+            IndustrialReference.streetIndices(geometry.streetLines, near: ($0.building[0] + $0.building[2]) * 0.5)
+        } ?? []
+        let industrialStreets = simulation.era == .industrial && industrialReviewMill == nil
         do {
+            var clearance = classicalHomeClearance
+            if industrialStreets { clearance.insert(FieldSurface.Mask(mesh: scene.railMesh)) }
             try scene.rebuildStreets(geometry.streetLines,
                                      color: streetStyle.color * 0.58,
-                                     surface: RoadSurface.forStreet(simulation.era), clearance: classicalHomeClearance,
+                                     surface: RoadSurface.forStreet(simulation.era), clearance: clearance,
                                      draped: classical || simulation.era == .medieval
-                                         || simulation.era == .renaissance)
+                                         || simulation.era == .renaissance || industrialStreets,
+                                     drapedLineIndices: industrialDrapedStreets)
         } catch {
             NSLog("Evolving: street mesh failed — \(error)")
         }
@@ -1172,14 +1208,156 @@ final class Renderer: NSObject, MTKViewDelegate {
                 classicalHomeClearance.insertFootprint(port.store)
             }
         }
+        industrialReferenceStage = nil
+        industrialAccess = []
+        industrialMillAccess = nil
+        industrialWharf = nil
+        industrialWorks = []
+        if industrialStreets {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                                                   treeOrigins: trees.conifers + trees.broadleaves)
+            reserveRoadFurniture(in: &site)
+            site.solid.insert(classicalHomeClearance)
+            industrialAccess = IndustrialHome.place(in: &geometry, scene: scene, site: &site)
+            var occupied = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads, treeOrigins: [])
+            ClassicalPaving.reserve(geometry, in: &occupied)
+            do { try scene.clipIndustrialStreets(around: occupied.solid) }
+            catch { NSLog("Evolving: Industrial street clearance failed — \(error)") }
+            for link in industrialAccess { civicPaving.append(link.paving) }
+            if let mill = industrialRenaissanceLandmark?.mill {
+                occupied.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
+                occupied.solid.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
+                for link in industrialAccess { occupied.solid.insertFootprint(link.walk.outline) }
+                if let link = IndustrialAccess.mill(mill, scene: scene, site: occupied,
+                                                   streets: FieldSurface.Mask(mesh: scene.streetMesh)) {
+                    industrialMillAccess = link
+                    civicPaving.append(link.paving)
+                }
+            }
+        }
+        if let mill = industrialReviewMill, let landmark = industrialRenaissanceLandmark,
+           let town = livingSettlements.first(where: { $0.id == landmark.town && $0.name == "Zorenfell" }) {
+            let trees = renderedTreeOrigins()
+            if let stage = MedievalReference.stage(&geometry, town: town, scene: scene,
+                path: IndustrialReference.path, near: (mill.building[0] + mill.building[2]) * 0.5,
+                reservations: landmark.clearance, treeOrigins: trees.conifers + trees.broadleaves) {
+                industrialReferenceStage = stage
+                civicPaving.append(stage.paving)
+            }
+        }
+        if industrialStreets {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                                                   treeOrigins: trees.conifers + trees.broadleaves)
+            reserveRoadFurniture(in: &site)
+            ClassicalPaving.reserve(geometry, in: &site)
+            site.solid.insert(classicalHomeClearance)
+            site.solid.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
+            site.solid.insert(civicPaving.mask)
+            let streets = FieldSurface.Mask(mesh: scene.streetMesh)
+            let origins = geometry.industrialFreightOrigins.filter { origin in
+                geometry.buildings[origin.path, default: []].contains { $0.model == origin.model }
+            }
+            if let plan = IndustrialRail.plan(origins: origins, scene: scene,
+                                               site: site, streets: streets) {
+                do {
+                    try scene.rebuildRail(plan.rows.map(\.point), color: SIMD3(0.34, 0.31, 0.27),
+                                          industrial: plan.rows)
+                    setRailPath(plan.rows.map(\.point))
+                    industrialRail = plan
+                    geometry.boxes += plan.boxes
+                    geometry.gables.append(plan.roof)
+                    civicPaving.append(plan.loadingYard.paving)
+                    civicPaving.append(plan.depot.paving)
+                    if let access = plan.depotAccess { civicPaving.append(access.paving) }
+                } catch { NSLog("Evolving: Industrial freight mesh failed — \(error)") }
+            }
+            if let rail = industrialRail {
+                site.solid.insertFootprint(rail.loadingYard.outline)
+                site.solid.insertFootprint(rail.depot.outline)
+                if let access = rail.depotAccess { site.solid.insertFootprint(access.walk.outline) }
+                if let station = IndustrialStation.place(year: simulation.year, rail: rail, scene: scene,
+                                                         site: site, streets: streets) {
+                    industrialStation = station
+                    geometry.boxes += station.boxes
+                    geometry.gables += station.roofs
+                    civicPaving.append(station.paving)
+                    civicPaving.append(station.access.paving)
+                    for area in [station.outline, station.access.walk.outline] {
+                        site.solid.insertFootprint(area)
+                        classicalHomeClearance.insertFootprint(area)
+                    }
+                }
+            }
+            site.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
+            industrialWorks = IndustrialWorks.place(lines: geometry.streetLines, seed: simulation.seed,
+                                                   scene: scene, site: &site, streets: streets)
+            for work in industrialWorks {
+                geometry.buildings[work.kind.path, default: []].append(work.instance)
+                civicPaving.append(work.paving)
+            }
+            if simulation.year == IndustrialInheritance.boundaryYear {
+                industrialBoundary = (simulation.seed, IndustrialInheritance.candidates(geometry, towns: livingSettlements))
+                if recordingBoundary { return }
+            }
+            industrialWharf = ClassicalWaterfront.place(towns: livingSettlements, scene: scene,
+                site: site, streets: streets, clearance: classicalHomeClearance, era: .industrial)
+            if let wharf = industrialWharf {
+                geometry.boxes += wharf.boxes
+                geometry.gables.append(wharf.roof)
+                civicPaving.append(wharf.paving)
+            }
+        }
+        modernIndustrial = nil
+        if simulation.era == .modern, let boundary = industrialBoundary {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                                                   treeOrigins: trees.conifers + trees.broadleaves)
+            reserveRoadFurniture(in: &site)
+            ClassicalPaving.reserve(geometry, in: &site)
+            site.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
+            site.solid.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
+            if let retained = IndustrialInheritance.select(boundary.buildings, towns: livingSettlements,
+                                                            site: site, scene: scene) {
+                modernIndustrial = retained
+                let building = retained.building
+                geometry.buildings[building.path, default: []].append(building.instance)
+                civicPaving.append(retained.paving)
+                for area in [building.footprint, retained.landing, retained.apron] {
+                    classicalHomeClearance.insertFootprint(area)
+                }
+            }
+        }
         do { try scene.rebuildClassicalPaving(civicPaving) }
         catch { NSLog("Evolving: Classical paving failed — \(error)") }
         do { try scene.rebuildClassicalApproaches(approachPaving) }
         catch { NSLog("Evolving: Classical approach paving failed — \(error)") }
         do { try scene.rebuildClassicalAqueducts(classicalWaterSupplies) }
         catch { NSLog("Evolving: Classical aqueducts failed — \(error)") }
-        do { try scene.rebuildClassicalLanding(classicalPort ?? medievalQuay?.port ?? renaissancePort) }
+        do { try scene.rebuildClassicalLanding(classicalPort ?? medievalQuay?.port ?? renaissancePort ?? industrialWharf) }
         catch { NSLog("Evolving: Classical landing failed — \(error)") }
+        industrialCart = nil
+        industrialPeople = []
+        if industrialStreets {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                treeOrigins: trees.conifers + trees.broadleaves)
+            ClassicalPaving.reserve(geometry, in: &site)
+            site.solid.insert(classicalHomeClearance)
+            site.solid.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
+            site.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
+            reserveRoadFurniture(in: &site)
+            industrialPeople = IndustrialPeople.plan(port: industrialWharf, works: industrialWorks,
+                site: site, scene: scene, seed: simulation.seed)
+            for worker in industrialPeople {
+                classicalHomeClearance.insertFootprint(worker.clearance)
+                site.solid.insertFootprint(worker.clearance)
+            }
+            industrialCart = IndustrialCart.plan(port: industrialWharf, scene: scene,
+                                                 site: site, seed: simulation.seed)
+            if let cart = industrialCart { classicalHomeClearance.insertFootprint(cart.clearance) }
+        }
         boxBatch.update(geometry.boxes, device: context.device)
         gableBatch.update(geometry.gables, device: context.device)
         archBatch.update(geometry.arches, device: context.device)
@@ -1374,7 +1552,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 nearbyBuildings.insert(entry.path)
             }
         }
-        let townActivityClearance = simulation.era == .renaissance || industrialRenaissanceLandmark != nil
+        let townActivityClearance = simulation.era == .renaissance || industrialRenaissanceLandmark != nil || !industrialPeople.isEmpty || industrialCart != nil || industrialStation != nil || modernIndustrial != nil
             ? classicalHomeClearance : FieldSurface.Mask()
         townActivities = TownActivity.choose(geometry.activityCandidates, geometry: geometry, scene: scene,
                                              reserved: townActivityClearance)
@@ -1465,7 +1643,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         geometry.cones = readInstances(coneBatch)
         geometry.arches = readInstances(archBatch)
         geometry.gables = readInstances(gableBatch)
-        let piles = classicalPort?.piles ?? medievalQuay?.port.piles ?? renaissancePort?.piles ?? []
+        let piles = classicalPort?.piles ?? medievalQuay?.port.piles ?? renaissancePort?.piles ?? industrialWharf?.piles ?? []
         return piles.filter { pile in geometry.boxes.contains { $0.model == pile.model } }.count
     }
 
@@ -1558,6 +1736,12 @@ final class Renderer: NSObject, MTKViewDelegate {
         guard era == .neolithic || era == .bronze, buildingAtlas != nil,
               let batch = cerealBatches.first(where: { $0.0 == part })?.1 else { return [] }
         return readInstances(batch)
+    }
+
+    func submittedIndustrialSmoke() -> [InstanceData] {
+        let uploaded = readInstances(smokeBatch)
+        guard industrialPuffRange.upperBound <= uploaded.count else { return [] }
+        return Array(uploaded[industrialPuffRange])
     }
 
     func submittedHearthSmoke() -> [InstanceData] {
@@ -2366,14 +2550,20 @@ final class Renderer: NSObject, MTKViewDelegate {
         boatSailBatch.update(sails, device: context.device)
 
         var train: [InstanceData] = []
-        if railLength > 0.08, railPoints.count >= 2 {
+        if let freight {
+            let poses = freight.poses(at: time)
+            for (part, batch) in freightBatches {
+                batch.update(poses[part, default: []], device: context.device)
+            }
+        } else if industrialRail == nil, railLength > 0.08, railPoints.count >= 2 { // legacy world units
             let speed: Float = 0.0045
             let carLength: Float = 0.0060
             let gap: Float = 0.0012
-            let cycle = railLength * 2
+            let run = railLength
+            let cycle = run * 2
             let raw = time * speed
             let wrapped = raw - floor(raw / cycle) * cycle
-            let returning = wrapped >= railLength
+            let returning = wrapped >= run
             let head = returning ? cycle - wrapped : wrapped
 
             for i in 0..<4 {
@@ -2385,19 +2575,20 @@ final class Renderer: NSObject, MTKViewDelegate {
                 let (p, baseDir) = sampleRail(distance)
                 let dir = returning ? -baseDir : baseDir
                 let h = scene.terrain.interpolatedHeight(x: p.x, z: p.y)
+                let base = h + 0.0019 // legacy world units
                 let angle = atan2(dir.x, dir.y)
                 let isLoco = i == 0
                 let bodyColour = isLoco ? SIMD3<Float>(0.15, 0.19, 0.17)
                                         : SIMD3<Float>(0.38, 0.22, 0.18)
 
-                let body = translation(SIMD3(p.x, h + 0.0019, p.y))
+                let body = translation(SIMD3(p.x, base, p.y))
                     * rotationY(angle)
                     * scaleMatrix(SIMD3(0.0022, 0.0017, carLength))
                 train.append(InstanceData(model: body, color: SIMD4(bodyColour, 0)))
 
                 if isLoco {
                     let lightPos = p + dir * (carLength * 0.46)
-                    let light = translation(SIMD3(lightPos.x, h + 0.0024, lightPos.y))
+                    let light = translation(SIMD3(lightPos.x, base + 0.0005, lightPos.y))
                         * scaleMatrix(SIMD3(0.0008, 0.0006, 0.0008))
                     train.append(InstanceData(model: light,
                                               color: SIMD4(SIMD3(1.0, 0.92, 0.75), 2.0)))
@@ -2424,6 +2615,38 @@ final class Renderer: NSObject, MTKViewDelegate {
                                           color: SIMD4(SIMD3(0.68, 0.68, 0.69), alpha)))
             }
         }
+        // Industrial stack sockets and plume dimensions in metres. Reconstruct
+        // each emission at its own timestamp so scrubbing leaves no stale trail.
+        let industrialStart = puffs.count
+        func plume(steam: Bool, offset: Float, source: (Float) -> SIMD3<Float>) {
+            let lifetime: Float = steam ? 1.6 : 5
+            let rain = min(1, max(0, weatherIntensity))
+            let tint: SIMD3<Float> = steam ? SIMD3(0.92, 0.93, 0.94) : SIMD3(0.39, 0.37, 0.35)
+            for i in 0..<16 {
+                let cycle = time / lifetime + offset + Float(i) / 16
+                let phase = cycle - floor(cycle)
+                let age = lifetime * phase
+                let rise = age * (1.65 - 0.55 * rain)
+                let drift = age * phase * (1 + rain)
+                let centre = source(time - age) + SIMD3(drift, rise, drift * 0.4) / RiverGraph.metresPerUnit
+                let radius = (steam ? Float(0.22) : 0.4) + age * 0.38
+                if simd_distance(camera.eye, centre) * RiverGraph.metresPerUnit < radius * 2 { continue }
+                // The shared smoke sphere has unit diameter.
+                let model = translation(centre) * scaleMatrix(SIMD3(repeating: 2 * radius / RiverGraph.metresPerUnit))
+                let opacity = min(1, phase * 12) * (1 - phase) * (1 - rain * 0.45)
+                puffs.append(InstanceData(model: model, color: SIMD4(tint, opacity * (steam ? 0.23 : 0.17))))
+            }
+        }
+        for work in industrialWorks {
+            let mill = work.kind == .mill
+            let socket: SIMD4<Float> = mill ? SIMD4(-3.68, 5.585, -0.65, 1) : SIMD4(2.85, 8.458, -2.27, 1)
+            let top = NeolithicPeople.xyz(work.instance.model * socket)
+            plume(steam: false, offset: mill ? 0 : 0.37) { _ in top }
+        }
+        if let freight {
+            plume(steam: true, offset: 0.21) { freight.funnel(at: $0) }
+        }
+        industrialPuffRange = industrialStart..<puffs.count
         let bathSteam = ClassicalBaths.steam(classicalBaths, eye: camera.eye, time: time,
                                              sun: sunElevation, rain: weatherIntensity)
         submittedBathPuffCount = bathSteam.count
@@ -2721,14 +2944,11 @@ final class Renderer: NSObject, MTKViewDelegate {
         birdBatch.update(birds, device: context.device)
     }
 
-    /// Picks the longest road as a rail corridor from the industrial era on,
-    /// offset slightly so the rails run beside the road rather than on it.
+    /// The legacy road-offset railway remains in use from Modern onward.
     private func rebuildRailPath(_ segments: [RoadBuilder.Segment], era: Era) {
-        railPoints.removeAll(keepingCapacity: true)
-        railCumulative.removeAll(keepingCapacity: true)
-        railLength = 0
+        setRailPath([])
 
-        guard era.rawValue >= Era.industrial.rawValue else {
+        guard era.rawValue >= Era.modern.rawValue else {
             try? scene.rebuildRail([], color: .zero)
             return
         }
@@ -2764,19 +2984,22 @@ final class Renderer: NSObject, MTKViewDelegate {
             offset.append(best.points[i] + side * 0.0045)
         }
 
-        railPoints = offset
-        railCumulative = [0]
-        var total: Float = 0
-        for i in 1..<offset.count {
-            total += simd_distance(offset[i - 1], offset[i])
-            railCumulative.append(total)
-        }
-        railLength = total
+        setRailPath(offset)
 
         do {
             try scene.rebuildRail(offset, color: SIMD3(0.34, 0.31, 0.27))
         } catch {
             NSLog("Evolving: rail mesh failed — \(error)")
+        }
+    }
+
+    private func setRailPath(_ points: [SIMD2<Float>]) {
+        railPoints = points
+        railCumulative = [0]
+        railLength = 0
+        for (a, b) in zip(points, points.dropFirst()) {
+            railLength += simd_distance(a, b)
+            railCumulative.append(railLength)
         }
     }
 
@@ -2940,6 +3163,52 @@ final class Renderer: NSObject, MTKViewDelegate {
     private lazy var smokeBatch: InstanceBatch = {
         InstanceBatch(mesh: scene.smokeMesh, device: context.device, capacity: 256)
     }()
+
+    private lazy var drayBatches: [(IndustrialCart.Part, InstanceBatch)] =
+        IndustrialCart.Part.allCases.compactMap { part in
+            guard let asset = try? CivMesh.load(named: part.path + ".civmesh"),
+                  let mesh = try? Mesh(device: context.device, vertices: asset.vertices, indices: asset.indices)
+            else { return nil }
+            return (part, InstanceBatch(mesh: mesh, device: context.device, capacity: 4))
+        }
+
+    func submittedDray(_ part: IndustrialCart.Part) -> [InstanceData] {
+        guard industrialCart != nil, buildingAtlas != nil,
+              let batch = drayBatches.first(where: { $0.0 == part })?.1 else { return [] }
+        return readInstances(batch)
+    }
+
+    private var industrialActivityBatches: [InstanceBatch] {
+        industrialPeopleBatches.map(\.1) + (industrialCart == nil ? [] : drayBatches.map(\.1))
+    }
+
+    private lazy var industrialPeopleBatches: [(IndustrialPeople.Part, InstanceBatch)] =
+        IndustrialPeople.Part.allCases.compactMap { part in
+            guard let asset = try? CivMesh.load(named: part.path + ".civmesh"),
+                  let mesh = try? Mesh(device: context.device, vertices: asset.vertices, indices: asset.indices)
+            else { return nil }
+            return (part, InstanceBatch(mesh: mesh, device: context.device, capacity: 32))
+        }
+
+    func submittedIndustrialPeople(_ part: IndustrialPeople.Part) -> [InstanceData] {
+        guard Era.at(reviewYear) == .industrial, buildingAtlas != nil,
+              let batch = industrialPeopleBatches.first(where: { $0.0 == part })?.1 else { return [] }
+        return readInstances(batch)
+    }
+
+    private lazy var freightBatches: [(IndustrialTrain.Part, InstanceBatch)] =
+        IndustrialTrain.Part.allCases.compactMap { part in
+            guard let asset = try? CivMesh.load(named: part.path + ".civmesh"),
+                  let mesh = try? Mesh(device: context.device, vertices: asset.vertices, indices: asset.indices)
+            else { return nil }
+            return (part, InstanceBatch(mesh: mesh, device: context.device, capacity: 6))
+        }
+
+    func submittedFreight(_ part: IndustrialTrain.Part) -> [InstanceData] {
+        guard freight != nil, buildingAtlas != nil,
+              let batch = freightBatches.first(where: { $0.0 == part })?.1 else { return [] }
+        return readInstances(batch)
+    }
 
     private lazy var cerealBatches: [(NeolithicHarvest.Part, InstanceBatch)] =
         NeolithicHarvest.Part.allCases.compactMap { part in
@@ -3622,6 +3891,12 @@ final class Renderer: NSObject, MTKViewDelegate {
                 draw(batch.mesh, with: encoder, instances: batch.count)
             }
         }
+        if Era.at(reviewYear) == .industrial {
+            for batch in industrialActivityBatches where batch.count > 0 {
+                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                draw(batch.mesh, with: encoder, instances: batch.count)
+            }
+        }
         if Era.at(reviewYear) == .renaissance {
             for batch in renaissanceWorkerBatches where batch.count > 0 {
                 encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
@@ -3672,6 +3947,22 @@ final class Renderer: NSObject, MTKViewDelegate {
         scenePass.depthAttachment.clearDepth = 1.0
 
         switch Era.at(reviewYear) {
+        case .industrial:
+            if let cart = industrialCart {
+                let team = IndustrialCart.sample(cart, time: time, scene: scene)
+                for (part, batch) in drayBatches {
+                    batch.update(team[part, default: []], device: context.device)
+                }
+            }
+            var poses: [IndustrialPeople.Part: [InstanceData]] = [:]
+            for worker in industrialPeople {
+                IndustrialPeople.sample(worker, time: time, scene: scene) { part, pose in
+                    poses[part, default: []].append(pose)
+                }
+            }
+            for (part, batch) in industrialPeopleBatches {
+                batch.update(poses[part, default: []], device: context.device)
+            }
         case .neolithic: updateNeolithicPeople(time: time)
         case .bronze: updateBronzePeople(time: time)
         case .classical: updateClassicalPeople(time: time)
@@ -4077,6 +4368,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setFragmentTexture(buildingAtlas, index: 2)
             encoder.setFragmentTexture(buildingNormal, index: 3)
             encoder.setFragmentTexture(buildingRoughness, index: 5)
+            if freight != nil {
+                for (_, batch) in freightBatches where batch.count > 0 {
+                    encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                    draw(batch.mesh, with: encoder, instances: batch.count)
+                }
+            }
             for entry in buildingBatches where entry.batch.count > 0 {
                 encoder.setVertexBuffer(entry.batch.buffer, offset: 0, index: 2)
                 draw(entry.batch.mesh, with: encoder, instances: entry.batch.count)
@@ -4114,6 +4411,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
             if era == .medieval {
                 for (_, batch) in medievalPeopleBatches where batch.count > 0 {
+                    encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                    draw(batch.mesh, with: encoder, instances: batch.count)
+                }
+            }
+            if era == .industrial {
+                for batch in industrialActivityBatches where batch.count > 0 {
                     encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                     draw(batch.mesh, with: encoder, instances: batch.count)
                 }

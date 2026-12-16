@@ -29,8 +29,8 @@ enum ClassicalPaving {
     }
 
     static func drape(_ patches: [FieldSurface.GroundPatch], scene: WorldScene, streets: FieldSurface.Mask,
-                      reserved: FieldSurface.Mask = FieldSurface.Mask()) -> MeshData {
-        let mesh = FieldSurface.drape(patches, scene: scene, roads: scene.activityRoads,
+                      reserved: FieldSurface.Mask = FieldSurface.Mask(), roads: FieldSurface.Mask? = nil) -> MeshData {
+        let mesh = FieldSurface.drape(patches, scene: scene, roads: roads ?? scene.activityRoads,
                                      streets: streets, reserved: reserved, maximumSlope: 0.44, uvScale: 0.42)
         return MeshData(vertices: mesh.vertices, indices: mesh.indices)
     }

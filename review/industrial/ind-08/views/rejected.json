@@ -1,0 +1,24 @@
+{
+  "animationTime" : 25,
+  "eye" : [
+    0.7191939,
+    0.020003816,
+    0.07588851
+  ],
+  "fov" : 48,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "IND-08 rejected exposed, town 1",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.697508,
+    0.0006538174,
+    0.09205863
+  ],
+  "width" : 1440,
+  "year" : 6800
+}

@@ -102,6 +102,24 @@ def pyramid(mb, cx, cz, base_y, w, d, h, island):
 # Classical
 # ---------------------------------------------------------------------------
 
+def mansard(mb, w, d, base, rise, eave, fraction, crown, material):
+    """Two pitches sharing the full break perimeter. All dimensions in metres."""
+    def ring_at(x, y, z):
+        return [(-x, y, -z), (x, y, -z), (x, y, z), (-x, y, z)]
+
+    lower = ring_at(w / 2 + eave, base, d / 2 + eave)
+    upper = ring_at(w * fraction / 2, base + rise, d * fraction / 2)
+    for i, normal in enumerate(((0, 1, -1), (1, 1, 0), (0, 1, 1), (-1, 1, 0))):
+        j = (i + 1) % 4
+        mb.quad_out(lower[i], lower[j], upper[j], upper[i], normal,
+                    uv(material, 0, 1), uv(material, 1, 1),
+                    uv(material, 1, 0), uv(material, 0, 0))
+    mb.quad_out(*lower, (0, -1, 0), uv("dark", 0, 0), uv("dark", 1, 0),
+                uv("dark", 1, 1), uv("dark", 0, 1))
+    # Allow for the 0.22 m ridge tile while keeping the original height.
+    mb.hip_roof(w * fraction, d * fraction, base + rise, crown - 0.11, 0, material)
+
+
 def classical(spec):
     mb = MB()
     w, d = spec["width"], spec["depth"]
@@ -118,9 +136,7 @@ def classical(spec):
     if spec["roof"] == "hip":
         mb.hip_roof(w, d, y0 + h, spec["roof_h"], 0.6, spec["roof_mat"])
     elif spec["roof"] == "mansard":
-        mb.hip_roof(w, d, y0 + h, spec["roof_h"] * 0.8, 0.45, spec["roof_mat"])
-        mb.box((0, y0 + h + spec["roof_h"] * 0.8 + 0.55, 0),
-               (w * 0.70, 1.1, d * 0.70), spec["roof_mat"])
+        mansard(mb, w, d, y0 + h, spec["roof_h"] * 0.8, 0.45, 0.70, 1.1, spec["roof_mat"])
     else:
         mb.gable_roof(w, d, y0 + h, spec["roof_h"], 0.6,
                       spec["roof_mat"], spec["wall"])
@@ -131,6 +147,9 @@ def classical(spec):
         hd = d * 0.5 + overhang
         roof_h = spec["roof_h"] * (0.8 if spec["roof"] == "mansard" else 1.0)
         surface = roof_h * max(0.0, 1.0 - z_off / hd)
+        if spec["roof"] == "mansard":
+            z_off = (hd + d * 0.35) / 2
+            surface = roof_h / 2
         base = y0 + h + surface - 0.55
         for i in range(3):
             dx = (i - 1) * w * 0.27
@@ -424,11 +443,7 @@ def industrial(spec):
     mb.box((0, y0 + h - 0.15, 0), (w * 1.02, 0.30, d * 1.02), "stone")
 
     if spec["roof"] == "mansard":
-        # Two-stage roof.
-        mb.gable_roof(w, d, y0 + h, spec["roof_h"] * 0.9, 0.35,
-                      "slate", spec["wall"])
-        mb.box((0, y0 + h + spec["roof_h"] * 0.9 + 0.6, 0),
-               (w * 0.62, 1.2, d * 0.62), "slate")
+        mansard(mb, w, d, y0 + h, spec["roof_h"] * 0.9, 0.35, 0.62, 1.2, "slate")
     else:
         mb.gable_roof(w, d, y0 + h, spec["roof_h"], 0.35,
                       "slate", spec["wall"])
@@ -459,7 +474,7 @@ def industrial(spec):
     door(mb, spec["door_x"] * w, y0, d * 0.5, 1.4, 2.5)
 
     for cx in (-w * 0.30, w * 0.30):
-        chimney(mb, cx, y0 + h + spec["roof_h"] * 0.7, -d * 0.24, 2.0, 0.7, "brick")
+        chimney(mb, cx, y0 + h, -d * 0.24, 2.0 + spec["roof_h"] * 0.7, 0.7, "brick")
     for i in range(spec["vents"]):
         mb.box(((i - 1) * w * 0.25, y0 + h + 0.85, -d * 0.08),
                (0.8, 0.9, 0.8), "metal")

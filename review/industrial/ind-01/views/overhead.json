@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.232426645,
+    0.07835437562828496,
+    -0.12015309799999999
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-01 Zorenfell mill and workshop from overhead",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    0.237426645,
+    0.020698266,
+    -0.125153098
+  ],
+  "width": 1440,
+  "year": 6210
+}

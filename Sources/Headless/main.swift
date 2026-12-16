@@ -45,9 +45,13 @@ func usage() -> Never {
       civheadless classicalgatecheck <directory>
       civheadless classicalaqueductcheck <directory>
       civheadless classicalwaterfrontcheck <directory> <seed> <year>
+      civheadless industrialcartcheck <directory> <seed> <year>
+      civheadless industrialpeoplecheck <directory> <seed> <year>
+      civheadless industrialwharfcheck <directory> <seed> <year>
       civheadless renaissanceharbourcheck <directory> <seed> <year>
       civheadless renaissancetrafficcheck <directory> <seed> <year>
       civheadless renaissancetransition <directory> [seed]
+      civheadless industrialtransition <directory> [seed]
       civheadless renaissancemillcheck <directory> <seed> <year>
       civheadless renaissanceyardcheck <directory> <seed> <year>
       civheadless renaissancepeoplecheck <directory> <seed> <year>
@@ -361,6 +365,13 @@ case "renaissancetransition":
         try RenaissanceTransitionCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true), seed: seed)
     } catch { fail("REN-12 transition check failed — \(error.localizedDescription)") }
 
+case "industrialtransition":
+    guard (3...4).contains(arguments.count) else { usage() }
+    let seed = arguments.count > 3 ? UInt64(arguments[3]) ?? 1 : 1
+    do {
+        try IndustrialTransitionCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true), seed: seed)
+    } catch { fail("IND-13 transition check failed — \(error)") }
+
 case "renaissancemillcheck":
     guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]) else { usage() }
     do {
@@ -374,6 +385,22 @@ case "renaissanceyardcheck":
         try RenaissanceYardCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
                                      seed: seed, year: year)
     } catch { fail("REN-10 yard check failed — \(error.localizedDescription)") }
+
+case "industrialcartcheck":
+    guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]),
+          Era.at(year) == .industrial else { usage() }
+    do {
+        try IndustrialCartCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                    seed: seed, year: year)
+    } catch { fail("IND-10 cart check failed — \(error)") }
+
+case "industrialpeoplecheck":
+    guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]),
+          Era.at(year) == .industrial else { usage() }
+    do {
+        try IndustrialPeopleCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
+                                      seed: seed, year: year)
+    } catch { fail("IND-09 worker check failed — \(error.localizedDescription)") }
 
 case "renaissancepeoplecheck":
     guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]) else { usage() }
@@ -529,9 +556,10 @@ case "classicalbathcheck":
                                   seed: seed, year: year)
     } catch { fail("CLA-08 bath check failed — \(error.localizedDescription)") }
 
-case "classicalwaterfrontcheck", "renaissanceharbourcheck":
+case "classicalwaterfrontcheck", "renaissanceharbourcheck", "industrialwharfcheck":
     guard arguments.count == 5, let seed = UInt64(arguments[3]), let year = Float(arguments[4]) else { usage() }
-    let ticket = Era.at(year) == .renaissance ? "REN-06" : "CLA-07"
+    if arguments[1] == "industrialwharfcheck", Era.at(year) != .industrial { usage() }
+    let ticket = ClassicalWaterfrontCheck.ticket(Era.at(year))
     do {
         try ClassicalWaterfrontCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true),
                                         seed: seed, year: year)

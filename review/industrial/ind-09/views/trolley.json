@@ -1,0 +1,24 @@
+{
+  "animationTime" : 9.672108,
+  "eye" : [
+    0.6907331,
+    0.008492072,
+    0.2053881
+  ],
+  "fov" : 24,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "IND-09 trolley",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.6909828,
+    0.005512072,
+    0.19761264
+  ],
+  "width" : 1440,
+  "year" : 6800
+}
