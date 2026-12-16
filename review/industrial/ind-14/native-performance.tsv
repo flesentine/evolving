@@ -1,0 +1,6 @@
+view	order	year	viewport	baseline_first_s	candidate_first_s	startup_delta_pct	baseline_sec	candidate_sec	baseline_frames	candidate_frames	baseline_fps	candidate_fps	fps_delta_pct
+early	baseline-first	6210.0	2560x1600	7.045001	7.518206	6.72	60.011	60.031	1920	1921	31.994	32.0	0.02
+middle	baseline-first	6800.0	2560x1600	7.494426	8.587343	14.58	60.025	59.995	1935	1990	32.236	33.169	2.89
+middle	candidate-first	6800.0	2560x1600	8.038913	9.36032	16.44	60.287	60.265	1903	1922	31.566	31.893	1.04
+late	baseline-first	7390.0	2560x1600	8.475341	9.457709	11.59	60.032	60.021	2012	1978	33.516	32.955	-1.67
+late	candidate-first	7390.0	2560x1600	8.89671	10.074121	13.23	60.274	60.255	2022	1967	33.547	32.645	-2.69

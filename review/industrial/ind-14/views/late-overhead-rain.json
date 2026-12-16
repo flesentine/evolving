@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.1661893,
+    0.072697314,
+    0.20858687
+  ],
+  "fov": 51,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0.85,
+  "provenance": "IND-14 late-overhead-rain",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.1541893,
+    0.020697314,
+    0.21458687
+  ],
+  "width": 1440,
+  "year": 7390
+}
