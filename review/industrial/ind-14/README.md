@@ -1,5 +1,19 @@
 # IND-14 · Industrial release review
 
+## Final installed validation · Pass
+
+The installed Industrial runtime at `5c53bd13e0558fcf6e64665b67528176653b79da` passed all three unlocked presentation tests. [Raw measurements](unlocked-performance.tsv) include elapsed time and actual Metal presentation counts. The [installed gallery](#installed-software) shows the six fresh Timeline captures from this runtime. The evidence update changes only review files.
+
+| Year and seed | First display, Renaissance → Industrial | Change | Sustained fps, Renaissance → Industrial |
+|---|---:|---:|---:|
+| 6210 · 1 | 9.86 → 7.77 s | −21.16% | 30.021 → 30.052 |
+| 6800 · 8 | 10.34 → 9.07 s | −12.26% | 30.240 → 30.212 |
+| 7390 · 7 | 11.95 → 8.15 s | −31.81% | 30.507 → 30.101 |
+
+Each pair ran baseline first on the same Apple M3 Pro at 2560 × 1600 with the saved overhead daylight camera and playback enabled. Each run recorded more than 60 seconds after first display. Industrial started faster in every pair and averaged above 30 fps. The largest frame-rate decline was 1.33%. These are averages from one pair per view. Player launched and Timeline navigation passed. Review, CI and verification of the landed installer remain separate release gates.
+
+## Original comparisons
+
 Compare the Renaissance release `c756c0fc9ebd53f7946e9272d84692af66017406` on the **left** with Industrial runtime `13621437cd21cfe766e4dba39f42c7a29797efe9` on the **right**. The original evidence commit adds only review files. See the optimization follow-up below for subsequent changes. Each pair uses the same saved view, including animation time, with byte-identical replay records. The JPEGs are scaled from native Metal renders.
 
 ## Gallery
@@ -104,7 +118,7 @@ Using the same 2560 × 1600 daylight overhead scenes on the M3 Pro, the followin
 | 6800 | 6.954 s | 8.082 s | 5.536 s | −20.39% |
 | 7390 | 7.713 s | 8.874 s | 6.070 s | −21.30% |
 
-Build, verification and installation passed. The installed saver ran, Player loaded Metal and Timeline navigation and six scene loads passed. The Mac was locked during the presentation attempt. First display, sustained 60-second measurements and fresh installed screenshots still need an unlocked desktop. Earlier presentation results apply to the original Industrial build only.
+Build, verification and installation passed. The installed saver ran, Player loaded Metal and Timeline navigation and six scene loads passed. The first attempt ran on a locked desktop. The final installed validation above records the subsequent unlocked runs.
 
 All 66 determinism and river comparisons against the original Industrial build matched byte for byte, including submitted terrain and river hashes at years 2336, 6800 and 7410 across seeds 1–11. The Industrial fixtures and both era transitions passed. A separate comparison of 200,000 seeded polygon cuts against the old Swift implementation matched vertex order and all vertex attributes.
 
