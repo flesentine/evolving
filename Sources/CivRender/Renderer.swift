@@ -179,6 +179,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var industrialPeople: [IndustrialPeople.Routine] = []
     private(set) var industrialWharf: ClassicalWaterfront.Port?
     private(set) var industrialStation: IndustrialStation.Placement?
+    private(set) var modernReferenceStage: MedievalReference.Stage?
     private(set) var modernIndustrial: IndustrialInheritance.Retained?
     private var industrialBoundary: (seed: UInt64, buildings: [IndustrialInheritance.Landmark])?
     private(set) var industrialWorks: [IndustrialWorks.Placement] = []
@@ -916,9 +917,15 @@ final class Renderer: NSObject, MTKViewDelegate {
         let streetStyle = Renderer.roadStyle(for: simulation.era)
         let industrialReviewMill = IndustrialReference.enabled && simulation.seed == 1 && simulation.year == 6210
             ? industrialRenaissanceLandmark?.mill : nil
-        let industrialDrapedStreets = industrialReviewMill.map {
+        var referenceStreets = industrialReviewMill.map {
             IndustrialReference.streetIndices(geometry.streetLines, near: ($0.building[0] + $0.building[2]) * 0.5)
         } ?? []
+        // Legacy Modern ribbons are raised above grade. Drape only the
+        // reference district so the shop pavement can meet the street.
+        if ModernReference.applies(seed: simulation.seed, year: simulation.year),
+           let town = livingSettlements.first(where: { $0.name == "Coranwick" }) {
+            referenceStreets = IndustrialReference.streetIndices(geometry.streetLines, near: SIMD2(town.x, town.z))
+        }
         let industrialStreets = simulation.era == .industrial && industrialReviewMill == nil
         do {
             var clearance = classicalHomeClearance
@@ -928,7 +935,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                                      surface: RoadSurface.forStreet(simulation.era), clearance: clearance,
                                      draped: classical || simulation.era == .medieval
                                          || simulation.era == .renaissance || industrialStreets,
-                                     drapedLineIndices: industrialDrapedStreets)
+                                     drapedLineIndices: referenceStreets)
         } catch {
             NSLog("Evolving: street mesh failed — \(error)")
         }
@@ -1309,6 +1316,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 civicPaving.append(wharf.paving)
             }
         }
+        modernReferenceStage = nil
         modernIndustrial = nil
         if simulation.era == .modern, let boundary = industrialBoundary {
             let trees = renderedTreeOrigins()
@@ -1326,6 +1334,18 @@ final class Renderer: NSObject, MTKViewDelegate {
                 civicPaving.append(retained.paving)
                 for area in [building.footprint, retained.landing, retained.apron] {
                     classicalHomeClearance.insertFootprint(area)
+                }
+                if ModernReference.applies(seed: simulation.seed, year: simulation.year),
+                   let town = livingSettlements.first(where: { $0.id == building.town && $0.name == "Coranwick" }),
+                   let stage = MedievalReference.stage(&geometry, town: town, scene: scene,
+                       path: ModernReference.path, near: (building.footprint[0] + building.footprint[2]) * 0.5,
+                       reservations: [building.footprint, retained.landing, retained.apron, retained.walk.outline],
+                       treeOrigins: trees.conifers + trees.broadleaves) {
+                    modernReferenceStage = stage
+                    civicPaving.append(stage.paving)
+                    classicalHomeClearance.insertFootprint(RiverPlacement.transformed(
+                        RiverPlacement.authoredBounds(ModernReference.path), by: stage.shop.model))
+                    classicalHomeClearance.insertFootprint(stage.approach.outline)
                 }
             }
         }

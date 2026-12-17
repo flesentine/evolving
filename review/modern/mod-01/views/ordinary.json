@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.11351425367000001,
+    0.035096324,
+    0.24333938913
+  ],
+  "fov": 51,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-01 Coranwick ordinary",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.08782824260000001,
+    0.020096324000000002,
+    0.25559618034
+  ],
+  "width": 1440,
+  "year": 7410
+}

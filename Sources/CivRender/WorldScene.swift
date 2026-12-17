@@ -187,6 +187,7 @@ final class WorldScene {
         let medievalPaths = MedievalHome.allCases.map(\.path) + MedievalParish.paths + medievalProps
         var referencePaths = NeolithicReference.paths + ClassicalReference.paths + [RenaissanceReference.shopPath]
         if IndustrialReference.enabled { referencePaths.append(IndustrialReference.path) }
+        if ModernReference.enabled { referencePaths.append(ModernReference.path) }
         let renaissancePaths = RenaissanceHome.allCases.map(\.path) + RenaissanceProps.Kind.allCases.map(\.path)
         let industrialPaths = IndustrialHome.allCases.map(\.path) + IndustrialWorks.allCases.map(\.path)
         for path in BuildingCatalog.allPaths + referencePaths + medievalPaths + renaissancePaths + industrialPaths {

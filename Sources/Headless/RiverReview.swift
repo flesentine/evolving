@@ -95,6 +95,31 @@ enum RiverReview {
             print("PASS Pelorgate print shop and exact inherited manor submitted")
             print("Renaissance reference centre \(stage.centre.x) \(stage.centre.y) \(stage.centre.z), facing \(stage.forward.x) \(stage.forward.y)")
         }
+        if ModernReference.applies(seed: record.seed, year: record.year) {
+            guard let mill = renderer.modernIndustrial?.building else {
+                throw SnapshotError.write("MOD-01 missing inherited mill")
+            }
+            guard let stage = renderer.modernReferenceStage, let drive = stage.driveway else {
+                throw SnapshotError.write("MOD-01 could not fit the Coranwick street")
+            }
+            var submitted = CityBuilder.Geometry()
+            _ = renderer.readSubmittedStaticInstances(into: &submitted)
+            let scene = renderer.scene
+            let path = ModernReference.path
+            let lot = RiverPlacement.transformed(RiverPlacement.authoredBounds(path), by: stage.shop.model)
+            let bounds = try CivMesh.bounds(named: path + ".civmesh")
+            let base = (stage.shop.model * SIMD4(0, bounds.min.y, 0, 1)).y
+            guard ClassicalPaving.connected(drive, on: [scene.activityStreets]),
+                  submitted.buildings[path, default: []].map({ $0.model }) == [stage.shop.model],
+                  submitted.buildings[mill.path, default: []].contains(where: { $0.model == mill.instance.model }),
+                  stage.worker.allSatisfy({ part in submitted.boxes.contains(where: { $0.model == part.model }) }),
+                  !scene.riverField.intersectsFootprint(lot), !scene.riverBankFootprint.intersectsFootprint(lot),
+                  BronzeHome.foundationSamples(lot).allSatisfy({ scene.renderedTerrainHeight(at: $0) >= base }),
+                  ClassicalPaving.connected(stage.approach, on: [scene.activityStreets]) else {
+                throw SnapshotError.write("MOD-01 submitted frontage, mill, worker, ground or access failed")
+            }
+            print("PASS MOD-01 centre \(stage.centre), facing \(stage.forward)")
+        }
         if IndustrialReference.enabled && record.seed == 1 && record.year == 6210 {
             try checkIndustrialReference(renderer)
         }
