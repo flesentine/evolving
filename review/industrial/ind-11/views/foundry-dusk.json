@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.3569377680940001,
+    0.051200536,
+    -0.056865008807
+  ],
+  "fov": 56,
+  "height": 900,
+  "hour": 18.35,
+  "precipitation": 0,
+  "provenance": "IND-11 foundry dusk",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 3,
+  "snow": false,
+  "target": [
+    -0.366493,
+    0.048000535999999996,
+    -0.041478407
+  ],
+  "width": 1440,
+  "year": 6800
+}

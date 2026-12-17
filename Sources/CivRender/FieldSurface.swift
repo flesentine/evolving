@@ -215,28 +215,52 @@ enum FieldSurface {
     /// offsetting the triangles outside the pads.
     static func exclude(_ clearance: Mask, from vertices: inout [Vertex], indices: inout [UInt32]) {
         guard !clearance.isEmpty else { return }
+        // Face cuts are independent. Only collect replacements concurrently,
+        // then append vertices and assign indices in original submission order.
+        let source = vertices, faces = indices
+        let batchSize = 384 // triangles
+        let count = (faces.count / 3 + batchSize - 1) / batchSize
+        let lock = NSLock()
+        typealias Replacement = (offset: Int, pieces: [[Vertex]])
+        var batches = Array(repeating: [Replacement](), count: count)
+        DispatchQueue.concurrentPerform(iterations: count) { batch in
+            var changed: [Replacement] = []
+            let start = batch * batchSize * 3
+            for i in stride(from: start, to: min(start + batchSize * 3, faces.count), by: 3) {
+                let triangle = [source[Int(faces[i])], source[Int(faces[i + 1])], source[Int(faces[i + 2])]]
+                let obstacles = clearance.nearby(triangle).filter {
+                    abs(RiverPolygon.area(RiverGeometryChecks.intersection(triangle, $0))) > RiverPolygon.areaEpsilon
+                }
+                guard !obstacles.isEmpty else { continue }
+                let winding = RiverPolygon.area(triangle)
+                var pieces = cut(triangle, around: obstacles)
+                for k in pieces.indices where RiverPolygon.area(pieces[k]) * winding < 0 {
+                    pieces[k].reverse()
+                }
+                changed.append((i, pieces))
+            }
+            lock.lock()
+            batches[batch] = changed
+            lock.unlock()
+        }
+        guard batches.contains(where: { !$0.isEmpty }) else { return }
         var remaining: [UInt32] = []
-        remaining.reserveCapacity(indices.count)
-        for i in stride(from: 0, to: indices.count, by: 3) {
-            let face = indices[i..<(i + 3)]
-            let triangle = face.map { vertices[Int($0)] }
-            let obstacles = clearance.nearby(triangle).filter {
-                abs(RiverPolygon.area(RiverGeometryChecks.intersection(triangle, $0))) > RiverPolygon.areaEpsilon
-            }
-            guard !obstacles.isEmpty else {
-                remaining.append(contentsOf: face)
-                continue
-            }
-            let winding = RiverPolygon.area(triangle)
-            for var piece in cut(triangle, around: obstacles) {
-                if RiverPolygon.area(piece) * winding < 0 { piece.reverse() }
-                let base = UInt32(vertices.count)
-                vertices.append(contentsOf: piece)
-                for corner in 1..<(piece.count - 1) {
-                    remaining.append(contentsOf: [base, base + UInt32(corner), base + UInt32(corner + 1)])
+        remaining.reserveCapacity(faces.count)
+        var cursor = 0
+        for batch in batches {
+            for replacement in batch {
+                remaining.append(contentsOf: faces[cursor..<replacement.offset])
+                cursor = replacement.offset + 3
+                for piece in replacement.pieces {
+                    let base = UInt32(vertices.count)
+                    vertices.append(contentsOf: piece)
+                    for corner in 1..<(piece.count - 1) {
+                        remaining.append(contentsOf: [base, base + UInt32(corner), base + UInt32(corner + 1)])
+                    }
                 }
             }
         }
+        remaining.append(contentsOf: faces[cursor...])
         indices = remaining
     }
 

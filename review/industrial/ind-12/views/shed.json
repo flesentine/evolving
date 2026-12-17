@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    0.20501188414000002,
+    0.025387512,
+    -0.13143787795999998
+  ],
+  "fov": 54,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-12 shed",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 6,
+  "snow": false,
+  "target": [
+    0.18179911,
+    0.021387512,
+    -0.1344656
+  ],
+  "width": 1440,
+  "year": 7250
+}

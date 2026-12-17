@@ -1,0 +1,24 @@
+{
+  "animationTime": 1,
+  "eye": [
+    -0.00862058,
+    0.022600000000000002,
+    -0.25680855
+  ],
+  "fov": 54,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-07 departure",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    -0.02463948,
+    0.0176,
+    -0.26702580000000004
+  ],
+  "width": 1440,
+  "year": 6210
+}

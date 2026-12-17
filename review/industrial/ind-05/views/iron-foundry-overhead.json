@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.36594131674,
+    0.067200536,
+    -0.047452990040000004
+  ],
+  "fov": 56,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-05 iron-foundry overhead",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 3,
+  "snow": false,
+  "target": [
+    -0.366493,
+    0.044200536,
+    -0.041478407
+  ],
+  "width": 1440,
+  "year": 6800
+}

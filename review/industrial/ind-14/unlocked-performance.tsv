@@ -1,0 +1,4 @@
+view	year	viewport	baseline_first_s	candidate_first_s	startup_delta_pct	baseline_elapsed_s	candidate_elapsed_s	baseline_frames	candidate_frames	baseline_fps	candidate_fps	fps_delta_pct
+early	6210.0	2560x1600	9.855228	7.769371	-21.16	60.29	60.263	1810	1811	30.021	30.052	0.1
+middle	6800.0	2560x1600	10.33566	9.068416	-12.26	60.285	60.274	1823	1821	30.24	30.212	-0.09
+late	7390.0	2560x1600	11.95091	8.149307	-31.81	60.281	60.264	1839	1814	30.507	30.101	-1.33

@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.03291806585,
+    0.026243633,
+    -0.15547693704999999
+  ],
+  "fov": 68,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-03 garden-villa street",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    -0.029035145,
+    0.023443633,
+    -0.16413274
+  ],
+  "width": 1440,
+  "year": 6210
+}

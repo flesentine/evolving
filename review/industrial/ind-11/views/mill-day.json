@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.066392470098,
+    0.025171988,
+    -0.27393600522600003
+  ],
+  "fov": 56,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-11 mill day",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 3,
+  "snow": false,
+  "target": [
+    0.06375402,
+    0.021971988,
+    -0.25601706
+  ],
+  "width": 1440,
+  "year": 6800
+}

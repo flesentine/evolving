@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.170081387216,
+    0.029491032,
+    -0.061366889351999986
+  ],
+  "fov": 68,
+  "height": 900,
+  "hour": 18.35,
+  "precipitation": 0,
+  "provenance": "IND-14 early-street-dusk",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    0.17912054,
+    0.026691032,
+    -0.06424677
+  ],
+  "width": 1440,
+  "year": 6210
+}

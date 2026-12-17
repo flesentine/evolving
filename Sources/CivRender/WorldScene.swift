@@ -185,9 +185,11 @@ final class WorldScene {
         let medievalGoods = MedievalProps.Kind.allCases.map(\.path)
         let medievalProps = [Renderer.medievalGatePath, MedievalFarm.path, MedievalManor.path] + MedievalQuay.paths + medievalGoods
         let medievalPaths = MedievalHome.allCases.map(\.path) + MedievalParish.paths + medievalProps
-        let referencePaths = NeolithicReference.paths + ClassicalReference.paths + [RenaissanceReference.shopPath]
+        var referencePaths = NeolithicReference.paths + ClassicalReference.paths + [RenaissanceReference.shopPath]
+        if IndustrialReference.enabled { referencePaths.append(IndustrialReference.path) }
         let renaissancePaths = RenaissanceHome.allCases.map(\.path) + RenaissanceProps.Kind.allCases.map(\.path)
-        for path in BuildingCatalog.allPaths + referencePaths + medievalPaths + renaissancePaths {
+        let industrialPaths = IndustrialHome.allCases.map(\.path) + IndustrialWorks.allCases.map(\.path)
+        for path in BuildingCatalog.allPaths + referencePaths + medievalPaths + renaissancePaths + industrialPaths {
             guard let asset = try? CivMesh.load(named: path + ".civmesh"),
                   let mesh = try? Mesh(device: context.device,
                                        vertices: asset.vertices,
@@ -801,18 +803,11 @@ final class WorldScene {
                         color: SIMD3<Float>,
                         surface: RoadSurface,
                         clearance: FieldSurface.Mask = FieldSurface.Mask(),
-                        draped: Bool = false) throws {
+                        draped: Bool = false,
+                        drapedLineIndices: Set<Int> = []) throws {
         var vertices: [Vertex] = []
         var indices: [UInt32] = []
-        if draped {
-            var reserved = clearance
-            reserved.insert(riverBankFootprint)
-            let mesh = ClassicalPaving.streets(lines, colour: color, scene: self,
-                                              reserved: reserved, material: surface)
-            vertices = mesh.vertices
-            indices = mesh.indices
-        }
-        for (lineIndex, line) in lines.enumerated() where !draped {
+        for (lineIndex, line) in lines.enumerated() where !draped && !drapedLineIndices.contains(lineIndex) {
             let path = line.points
             guard path.count >= 2 else { continue }
             let half = max(line.width, 0.0008) * 0.5
@@ -837,6 +832,18 @@ final class WorldScene {
         }
 
         if !draped { FieldSurface.exclude(clearance, from: &vertices, indices: &indices) }
+        if draped || !drapedLineIndices.isEmpty {
+            let grounded = draped ? lines : lines.enumerated().compactMap {
+                drapedLineIndices.contains($0.offset) ? $0.element : nil
+            }
+            var reserved = clearance
+            reserved.insert(riverBankFootprint)
+            let mesh = ClassicalPaving.streets(grounded, colour: color, scene: self,
+                                              reserved: reserved, material: surface)
+            let indexOffset = UInt32(vertices.count)
+            vertices.append(contentsOf: mesh.vertices)
+            indices.append(contentsOf: mesh.indices.map { $0 + indexOffset })
+        }
         activityStreets = FieldSurface.Mask()
         guard vertices.count >= 3, indices.count >= 3 else {
             streetMesh = nil
@@ -852,6 +859,19 @@ final class WorldScene {
         guard !paving.indices.isEmpty else { return }
         classicalPavingMesh = try Mesh(device: device, vertices: paving.vertices, indices: paving.indices)
         activityStreets.insert(vertices: paving.vertices, indices: paving.indices)
+    }
+
+    func clipIndustrialStreets(around buildings: FieldSurface.Mask) throws {
+        guard let mesh = streetMesh, let buffer = mesh.indexBuffer else { return }
+        let vertices = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
+        let indices = buffer.contents().assumingMemoryBound(to: UInt32.self)
+        var clippedVertices = Array(UnsafeBufferPointer(start: vertices, count: mesh.vertexCount))
+        var clippedIndices = Array(UnsafeBufferPointer(start: indices, count: mesh.indexCount))
+        FieldSurface.exclude(buildings, from: &clippedVertices, indices: &clippedIndices)
+        streetMesh = clippedIndices.isEmpty ? nil : try Mesh(device: device, vertices: clippedVertices,
+                                                             indices: clippedIndices)
+        activityStreets = FieldSurface.Mask(mesh: streetMesh)
+        activityStreets.insert(FieldSurface.Mask(mesh: yardMesh))
     }
 
     func rebuildClassicalArena(_ plan: ClassicalAmphitheatre.Plan?) throws {
@@ -1215,7 +1235,8 @@ final class WorldScene {
 
     /// Ballast, two steel rails and sleepers along a path. The train itself is
     /// instanced by the renderer and moves along the same path.
-    func rebuildRail(_ path: [SIMD2<Float>], color: SIMD3<Float>) throws {
+    func rebuildRail(_ path: [SIMD2<Float>], color: SIMD3<Float>,
+                     industrial: [IndustrialRail.Row]? = nil) throws {
         guard path.count >= 2 else {
             railMesh = nil
             return
@@ -1254,7 +1275,7 @@ final class WorldScene {
             let dir = direction(i)
             let side = SIMD2<Float>(-dir.y, dir.x)
             let p = path[i]
-            let y = surface(p, side, half) + lift
+            let y = industrial?[i].height ?? surface(p, side, half) + lift
             let l = p + side * half
             let r = p - side * half
             vertices.append(Vertex(position: SIMD3(l.x, y, l.y), normal: up, color: SIMD4(color, 1)))
@@ -1275,7 +1296,8 @@ final class WorldScene {
                 let dir = direction(i)
                 let side = SIMD2<Float>(-dir.y, dir.x)
                 let centre = path[i] + side * (gauge * sideSign)
-                let y = surface(centre, side, railWidth) + lift + 0.0005
+                let y = industrial.map { $0[i].height + IndustrialRail.railRise }
+                    ?? surface(centre, side, railWidth) + lift + 0.0005
                 let l = centre + side * (railWidth * 0.5)
                 let r = centre - side * (railWidth * 0.5)
                 vertices.append(Vertex(position: SIMD3(l.x, y, l.y), normal: up, color: SIMD4(steel, 1)))
@@ -1292,7 +1314,7 @@ final class WorldScene {
 
         // Sleepers.
         var travelled: Float = 0
-        var nextSleeper: Float = 0.003
+        var nextSleeper: Float = industrial == nil ? 0.003 : 0.7 / IndustrialRail.metres
         let sleeperLength: Float = 0.0007
 
         for i in 0..<(path.count - 1) {
@@ -1306,7 +1328,9 @@ final class WorldScene {
             while nextSleeper <= travelled + d {
                 let t = (nextSleeper - travelled) / d
                 let p = a + (b - a) * t
-                let y = surface(p, side, half) + lift + 0.0002
+                let y = industrial.map { rows in
+                    rows[i].height + (rows[i + 1].height - rows[i].height) * t + 0.09 / IndustrialRail.metres
+                } ?? surface(p, side, half) + lift + 0.0002
                 let l = p + side * (half * 0.95)
                 let r = p - side * (half * 0.95)
                 let bl = l - dir * (sleeperLength * 0.5)
@@ -1319,9 +1343,28 @@ final class WorldScene {
                 vertices.append(Vertex(position: SIMD3(fr.x, y, fr.y), normal: up, color: SIMD4(sleeperColour, 1)))
                 vertices.append(Vertex(position: SIMD3(fl.x, y, fl.y), normal: up, color: SIMD4(sleeperColour, 1)))
                 indices.append(contentsOf: [sb, sb + 2, sb + 1, sb, sb + 3, sb + 2])
-                nextSleeper += 0.006
+                nextSleeper += industrial == nil ? 0.006 : 1.4 / IndustrialRail.metres
             }
             travelled += d
+        }
+
+        if let industrial {
+            for sign: Float in [-1, 1] {
+                let base = UInt32(vertices.count)
+                for row in industrial {
+                    let top = row.point + row.side * (IndustrialRail.halfWidth * sign)
+                    let foot = row.point + row.side * (IndustrialRail.shoulder * sign)
+                    let bottom = renderedTerrainHeight(at: foot)
+                    let topVertex = Vertex(position: SIMD3(top.x, row.height, top.y), normal: up, color: SIMD4(color, 1))
+                    let footVertex = Vertex(position: SIMD3(foot.x, bottom, foot.y), normal: up, color: SIMD4(color * 0.82, 1))
+                    vertices.append(sign > 0 ? footVertex : topVertex)
+                    vertices.append(sign > 0 ? topVertex : footVertex)
+                }
+                for i in 0..<(industrial.count - 1) {
+                    let a = base + UInt32(i * 2), b = a + 1, c = a + 2, d = a + 3
+                    indices += [a, c, b, b, c, d]
+                }
+            }
         }
 
         railMesh = try Mesh(device: device, vertices: vertices, indices: indices)

@@ -38,6 +38,8 @@ enum CityBuilder {
         var medievalParishes: [MedievalParish.Request] = []
         var medievalMarkets: [MedievalPublicSpace.Market] = []
         var renaissancePlots: [String: [SIMD4<Float>: RenaissanceHome.Lot]] = [:]
+        var industrialPlots: [String: [SIMD4<Float>: IndustrialHome.Lot]] = [:]
+        var industrialFreightOrigins: [IndustrialRail.Origin] = []
         var renaissanceSquares: [RenaissanceSquare.Request] = []
         var classicalForums: [ClassicalForum.Request] = []
         var bronzeLayout = BronzeLayout.Layout()
@@ -586,6 +588,13 @@ enum CityBuilder {
                 if era == .renaissance, slot.podium == 0, RenaissanceHome.uses(slot.district) {
                     geometry.renaissancePlots[asset.path, default: [:]][original.columns.3] =
                         RenaissanceHome.Lot(plot: slot, cell: cell)
+                }
+                if era == .industrial, slot.podium == 0, IndustrialHome.form(for: slot) != nil {
+                    geometry.industrialPlots[asset.path, default: [:]][original.columns.3] =
+                        IndustrialHome.Lot(plot: slot, cell: cell)
+                }
+                if era == .industrial, slot.district == .industrial {
+                    geometry.industrialFreightOrigins.append(.init(path: asset.path, model: original))
                 }
             }
 

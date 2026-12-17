@@ -16,14 +16,25 @@ enum MedievalReference {
         let forward: SIMD2<Float>
         let approach: BronzeLayout.Walk
         let shop: InstanceData
+        let worker: [InstanceData]
     }
 
     static func stage(_ geometry: inout CityBuilder.Geometry, town: Settlement, scene: WorldScene,
-                      path: String = shopPath, near landmark: SIMD2<Float>? = nil) -> Stage? {
+                      path: String = shopPath, near landmark: SIMD2<Float>? = nil,
+                      reservations: [[SIMD2<Float>]] = [], treeOrigins: [SIMD4<Float>] = []) -> Stage? {
         guard scene.buildingMeshes.contains(where: { $0.path == path }) else { return nil }
+        let industrial = path == IndustrialReference.path
+        let halfWidth: Float = industrial ? 6.55 : 3.1
+        let doorX: Float = industrial ? 4.15 : 0
+        let maximumGradeSpan: Float = industrial ? 1.25 : 0.55
+        let step: Float = industrial ? 1 : 2
         let centre = SIMD2(town.x, town.z)
-        var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads, treeOrigins: [])
+        var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads, treeOrigins: treeOrigins)
         ClassicalPaving.reserve(geometry, in: &site)
+        if industrial {
+            for footprint in reservations { site.solid.insertFootprint(footprint) }
+            site.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
+        }
         let streets = scene.activityStreets
         let fields = FieldSurface.Mask(mesh: scene.fieldMesh)
         let lines = landmark.map { point in
@@ -40,34 +51,40 @@ enum MedievalReference {
             guard let a = line.points.first, let b = line.points.last,
                   simd_distance(a, b) > 2 / metres else { continue }
             let lane = simd_normalize(b - a)
-            for along in stride(from: Float(2), to: simd_distance(a, b) * metres, by: 2) {
+            for along in stride(from: Float(2), to: simd_distance(a, b) * metres, by: step) {
                 let street = a + lane * (along / metres)
                 guard simd_distance(street, centre) < 95 / metres, streets.covers(street) else { continue }
+                if industrial, let landmark,
+                   simd_distance(street, landmark) > IndustrialReference.streetRadius { continue }
                 for sign: Float in [-1, 1] {
-                    let setbacks: [Float] = landmark == nil ? [2.6] : [2.6, 5, 8, 12]
+                    let setbacks: [Float] = industrial ? [2.6, 4, 6, 8, 12, 16, 22] :
+                        (landmark == nil ? [2.6] : [2.6, 5, 8, 12])
                     for setback in setbacks {
                         let front = SIMD2(-lane.y, lane.x) * sign
                         let right = SIMD2(front.y, -front.x)
                         let door = street - front * (max(line.width * metres * 0.5, 0.55) + setback) / metres
-                        let shop = door - front * (3.5 / metres)
+                        let shop = door - (front * 3.5 + right * doorX) / metres
                         func point(_ x: Float, _ z: Float) -> SIMD2<Float> {
                             shop + (right * x + front * z) / metres
                         }
-                        let lot = [point(-3.1, -4), point(3.1, -4), point(3.1, 5.2), point(-3.1, 5.2)]
+                        let lot = [point(-halfWidth, -4), point(halfWidth, -4),
+                                   point(halfWidth, 5.2), point(-halfWidth, 5.2)]
                         guard site.clear(lot, margin: 1 / metres), !streets.intersectsFootprint(lot),
                               !fields.intersectsFootprint(lot) else { continue }
                         let samples = BronzeHome.foundationSamples(lot)
                         let heights = samples.map(site.ground)
                         guard samples.allSatisfy(site.dry), let low = heights.min(), let high = heights.max(),
-                              high - low < 0.55 / metres else { continue }
+                              high - low < maximumGradeSpan / metres else { continue }
                         let walk = BronzeLayout.Walk(a: door, b: street)
                         guard site.walkable(walk), !fields.intersectsFootprint(walk.outline) else { continue }
-                        let courtHalfWidth: Float = 2.6
+                        let courtLeft: Float = industrial ? -6.10 : -2.6
+                        let courtRight: Float = industrial ? 6.1 : 2.6
                         let forecourt = FieldSurface.GroundPatch(
-                            outline: [point(-courtHalfWidth, 3.5), point(courtHalfWidth, 3.5),
-                                      point(courtHalfWidth, 5.2), point(-courtHalfWidth, 5.2)],
+                            outline: [point(courtLeft, 3.5), point(courtRight, 3.5),
+                                      point(courtRight, 5.2), point(courtLeft, 5.2)],
                             colour: SIMD4(0.59, 0.51, 0.39, Float(RoadSurface.gravel.rawValue)),
-                            centre: door, across: right, roadWidthMetres: 2 * courtHalfWidth)
+                            centre: point((courtLeft + courtRight) * 0.5, 3.5), across: right,
+                            roadWidthMetres: courtRight - courtLeft)
                         let patch = FieldSurface.drape([forecourt, ClassicalPaving.path(walk)], scene: scene,
                             roads: site.roads, streets: streets, reserved: site.solid)
                         let paving = ClassicalPaving.MeshData(vertices: patch.vertices, indices: patch.indices)
@@ -85,18 +102,20 @@ enum MedievalReference {
                         let shopInstance = InstanceData(model: transform * scaleMatrix(SIMD3(repeating: 1 / metres)),
                             color: SIMD4(1, 1, 1, 0), material: SIMD4(9, 0, 0, 0))
                         geometry.buildings[path, default: []].append(shopInstance)
-                        let worker = point(1.4, 4.45)
+                        let workerX = doorX + 1.4
+                        let worker = point(workerX, 4.45)
                         let workerY = ((paving.mask.height(at: worker) ?? site.ground(worker)) - high) * metres
-                        geometry.boxes += [
-                            instance(1.29, workerY + 0.42, 4.45, 0.15, 0.84, 0.20, wood),
-                            instance(1.51, workerY + 0.42, 4.45, 0.15, 0.84, 0.20, wood),
-                            instance(1.4, workerY + 1.17, 4.45, 0.46, 0.7, 0.27, SIMD3(0.33, 0.36, 0.24)),
-                            instance(1.10, workerY + 1.16, 4.49, 0.14, 0.5, 0.16, SIMD3(0.33, 0.36, 0.24)),
-                            instance(1.70, workerY + 1.16, 4.49, 0.14, 0.5, 0.16, SIMD3(0.33, 0.36, 0.24)),
-                            instance(1.4, workerY + 1.62, 4.45, 0.22, 0.25, 0.23, SIMD3(0.64, 0.45, 0.32))
+                        let workerParts = [
+                            instance(workerX - 0.11, workerY + 0.42, 4.45, 0.15, 0.84, 0.20, wood),
+                            instance(workerX + 0.11, workerY + 0.42, 4.45, 0.15, 0.84, 0.20, wood),
+                            instance(workerX, workerY + 1.17, 4.45, 0.46, 0.7, 0.27, SIMD3(0.33, 0.36, 0.24)),
+                            instance(workerX - 0.30, workerY + 1.16, 4.49, 0.14, 0.5, 0.16, SIMD3(0.33, 0.36, 0.24)),
+                            instance(workerX + 0.30, workerY + 1.16, 4.49, 0.14, 0.5, 0.16, SIMD3(0.33, 0.36, 0.24)),
+                            instance(workerX, workerY + 1.62, 4.45, 0.22, 0.25, 0.23, SIMD3(0.64, 0.45, 0.32))
                         ]
+                        geometry.boxes += workerParts
                         return Stage(paving: paving, centre: origin, forward: front,
-                                     approach: walk, shop: shopInstance)
+                                     approach: walk, shop: shopInstance, worker: workerParts)
                     }
                 }
             }

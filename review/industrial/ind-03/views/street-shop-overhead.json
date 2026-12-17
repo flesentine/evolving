@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.11926598349999999,
+    0.059833143000000005,
+    -0.1343416164
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-03 street-shop overhead",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    0.11414084,
+    0.025833143,
+    -0.12575483
+  ],
+  "width": 1440,
+  "year": 6210
+}

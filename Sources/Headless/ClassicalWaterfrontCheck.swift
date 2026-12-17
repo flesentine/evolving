@@ -4,6 +4,10 @@ import simd
 enum ClassicalWaterfrontCheck {
     private static let metres = RiverGraph.metresPerUnit
 
+    static func ticket(_ era: Era) -> String {
+        era == .industrial ? "IND-08" : era == .renaissance ? "REN-06" : "CLA-07"
+    }
+
     private struct Failure: LocalizedError {
         let errorDescription: String?
         init(_ message: String) { errorDescription = message }
@@ -41,10 +45,10 @@ enum ClassicalWaterfrontCheck {
                 !fields.intersectsFootprint(footprint)
             else { throw Failure("The submitted waterfront places land work on wet ground") }
         }
-        if era == .renaissance {
+        if era == .renaissance || era == .industrial {
             guard [port.route, port.doorway, join].allSatisfy({
                 RenaissanceSquare.isWalkable($0, on: [paving, roads, dock])
-            }) else { throw Failure("A strip of the Renaissance harbour access is disconnected") }
+            }) else { throw Failure("A strip of the harbour access is disconnected") }
         }
         guard !paving.intersectsFootprint(port.store) else { throw Failure("Waterfront paving cuts through the storehouse") }
         let base = submitted.boxes[port.piles.count + 2]
@@ -61,6 +65,22 @@ enum ClassicalWaterfrontCheck {
             }) else { throw Failure("A submitted pile stops above the seabed") }
         }
 
+        if era == .industrial {
+            let crane = IndustrialWharf.crane(port.survey)
+            let foot = crane[0].model
+            let footXZ = NeolithicPeople.xz(foot.columns.3)
+            let support = port.piles.last!.model
+            let track = FieldSurface.Mask(mesh: scene.railMesh)
+            guard crane.allSatisfy({ piece in submitted.boxes.contains { $0.model == piece.model } }),
+                  simd_distance(footXZ, NeolithicPeople.xz(support.columns.3)) < 0.002 / metres,
+                  dock.covers(footXZ),
+                  foot.columns.3.y - foot.columns.1.y / 2 <= support.columns.3.y + support.columns.1.y / 2,
+                  FieldSurface.Mask(mesh: scene.streetMesh).covers(port.route.b),
+                  [port.apron, port.route.outline, port.doorway.outline, port.store].allSatisfy({
+                      !track.intersectsFootprint($0)
+                  }) else { throw Failure("Industrial crane support, rail clearance or street connection failed") }
+            print("PASS submitted pile-mounted crane, rail clearance and Industrial street connection")
+        }
         let sea = scene.waterMesh
         guard let indexBuffer = sea.indexBuffer else { throw Failure("Missing submitted ocean indices") }
         let indices = indexBuffer.contents().assumingMemoryBound(to: UInt32.self)
@@ -98,7 +118,7 @@ enum ClassicalWaterfrontCheck {
             precipitation: 0, snow: false, animationTime: 25, eye: [xz.x, eye, xz.y],
             target: [target.x, max(0, grade) + 0.65 / metres, target.y], fov: 48,
             width: 1440, height: 900,
-            provenance: "\(Era.at(year) == .renaissance ? "REN-06" : "CLA-07") \(name), town \(shore.town)")
+            provenance: "\(ticket(Era.at(year))) \(name), town \(shore.town)")
     }
 
     private static func capture(_ view: RiverReviewView, name: String, renderer: Renderer, directory: URL) throws {
@@ -118,10 +138,11 @@ enum ClassicalWaterfrontCheck {
         var sim = Simulation(seed: seed, terrain: terrain)
         sim.advance(to: year)
         renderer.updateScene(sim)
-        func port(in target: Renderer) -> ClassicalWaterfront.Port? {
-            sim.era == .renaissance ? target.renaissancePort : target.classicalPort
+        func selectedPort(in target: Renderer) -> ClassicalWaterfront.Port? {
+            if sim.era == .industrial { return target.industrialWharf }
+            return sim.era == .renaissance ? target.renaissancePort : target.classicalPort
         }
-        guard let port = port(in: renderer), let town = sim.settlements.first(where: { $0.id == port.survey.shore.town })
+        guard let port = selectedPort(in: renderer), let town = sim.settlements.first(where: { $0.id == port.survey.shore.town })
         else {
             let shores = sim.settlements.filter { $0.isAlive && $0.population >= 100 }.flatMap {
                 ClassicalWaterfront.shores(for: $0, scene: renderer.scene)
@@ -136,7 +157,7 @@ enum ClassicalWaterfrontCheck {
         scrub.updateScene(fromEarlier)
         fromEarlier.advance(to: year)
         scrub.updateScene(fromEarlier)
-        guard let other = sim.era == .renaissance ? scrub.renaissancePort : scrub.classicalPort
+        guard let other = selectedPort(in: scrub)
         else { throw Failure("The working port disappeared on scrub") }
         let sameDeck = port.deck.indices == other.deck.indices
             && port.deck.vertices.map(\.position) == other.deck.vertices.map(\.position)

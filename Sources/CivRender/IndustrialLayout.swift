@@ -109,13 +109,6 @@ enum IndustrialLayout: SettlementLayout {
             max($0, simd_distance($1.center, SIMD2(s.x, s.z)))
         }
 
-        // A railway crosses the town beside the mill side.
-        let railOffset = radius * 0.72
-        let railA = SIMD2(s.x + powerDir.x * railOffset - perp.x * radius * 1.6,
-                          s.z + powerDir.y * railOffset - perp.y * radius * 1.6)
-        let railB = SIMD2(s.x + powerDir.x * railOffset + perp.x * radius * 1.6,
-                          s.z + powerDir.y * railOffset + perp.y * radius * 1.6)
-
         // Mill road from the centre to the water, plus a wharf lane.
         var roads: [RoadSegment] = []
         let wharf = SIMD2(s.x + powerDir.x * radius * 1.05,
@@ -130,8 +123,7 @@ enum IndustrialLayout: SettlementLayout {
                               plots: plots,
                               cell: cell,
                               radius: max(builtRadius * 1.04, cell * 2),
-                              half: half,
-                              rail: [railA, railB])
+                              half: half)
     }
 
     /// Direction of the strongest industrial resource around the town.

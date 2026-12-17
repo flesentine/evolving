@@ -182,12 +182,20 @@ enum ClassicalWaterfront {
               !streets.intersectsFootprint(deckFoot), BronzeHome.foundationSamples(apron).allSatisfy(dry)
         else { return nil }
 
+        if era == .industrial {
+            let lip = survey.tip - dir * (0.12 / metres)
+            let near = survey.tip + dir * (0.55 / metres)
+            guard site.ground(lip) < RiverGraph.seaLevel - 0.45 / metres,
+                  site.ground(near) < RiverGraph.seaLevel - 0.80 / metres,
+                  !streets.intersectsFootprint(apron), !site.roads.intersectsFootprint(apron)
+            else { return nil }
+        }
         let quay = makeDeck(survey, scene: scene)
         let centre = SIMD2(town.x, town.z)
         let inward = simd_normalize(centre - apronCentre)
         let lateral = SIMD2(-inward.y, inward.x)
         let apronPatch: FieldSurface.GroundPatch
-        if era == .renaissance {
+        if era == .renaissance || era == .industrial {
             apronPatch = .init(outline: apron, colour: SIMD4(0.63, 0.48, 0.37, Float(RoadSurface.brick.rawValue)),
                                centre: apronCentre, across: side)
         } else if era == .medieval {
@@ -234,7 +242,7 @@ enum ClassicalWaterfront {
                         if era == .classical { return ClassicalPaving.connected(walk, on: surfaces) }
                         let heading = simd_normalize(walk.b - walk.a)
                         let cross = SIMD2(heading.y, -heading.x)
-                        let laneOffset: Float = era == .renaissance ? 0.30 : 0.28
+                        let laneOffset: Float = era == .renaissance || era == .industrial ? 0.30 : 0.28
                         return [-laneOffset, 0, laneOffset].allSatisfy { shift in
                             let offset = cross * (shift / metres)
                             return ClassicalPaving.connected(.init(a: walk.a + offset, b: walk.b + offset), on: surfaces)
@@ -259,8 +267,9 @@ enum ClassicalWaterfront {
                     }
                     let berth = BronzeLayout.Walk(a: survey.tip + dir * (2.1 / metres),
                                                 b: survey.tip + dir * (24 / metres))
+                    let crane = era == .industrial ? IndustrialWharf.crane(survey) : []
                     return Port(survey: survey, berth: berth, route: route, doorway: doorway,
-                                store: store, apron: apron, boxes: quay.boxes + warehouse.boxes + step,
+                                store: store, apron: apron, boxes: quay.boxes + warehouse.boxes + step + crane,
                                 roof: warehouse.roof, piles: quay.piles, paving: paving, deck: quay.mesh,
                                 deckSupports: quay.boxes + step,
                                 warehouseBoxes: warehouse.boxes + step,
@@ -337,7 +346,8 @@ enum ClassicalWaterfront {
         let floor = grade + 0.09 / metres
         let eave = floor + 2.55 / metres
         var boxes = [box(p, base - 0.16 / metres, floor, width: 3.96, depth: 3.39, heading: angle, colour: stone * 0.85)]
-        let plaster = era == .renaissance ? SIMD3<Float>(0.65, 0.45, 0.37) : SIMD3(0.77, 0.68, 0.52)
+        let plaster = era == .industrial ? SIMD3<Float>(0.51, 0.23, 0.16)
+            : era == .renaissance ? SIMD3<Float>(0.65, 0.45, 0.37) : SIMD3(0.77, 0.68, 0.52)
         for sign: Float in [-1, 1] {
             boxes.append(box(p + side * (sign * 1.84 / metres), floor, eave,
                              width: 0.28, depth: 3.39, heading: angle, colour: plaster))
@@ -352,9 +362,24 @@ enum ClassicalWaterfront {
             let post = p + (facing * 1.60 + side * (sign * 0.70)) / metres
             boxes.append(box(post, floor, eave, width: 0.13, depth: 0.18, heading: angle, colour: wood * 0.65))
         }
+        if era == .industrial {
+            for sign: Float in [-1, 1] {
+                let wall = p + side * (sign * 1.99 / metres)
+                for z: Float in [-0.83, 0.83] {
+                    let window = wall + facing * (z / metres)
+                    boxes.append(box(window, floor + 1.05 / metres, floor + 2.14 / metres,
+                                     width: 0.08, depth: 1.06, heading: angle, colour: SIMD3(0.16, 0.22, 0.26)))
+                    boxes.append(box(window, floor + 2.14 / metres, floor + 2.3 / metres,
+                                     width: 0.16, depth: 1.2, heading: angle, colour: stone))
+                    boxes.append(box(window, floor + 1.05 / metres, floor + 2.14 / metres,
+                                     width: 0.11, depth: 0.07, heading: angle, colour: stone))
+                }
+            }
+        }
+        let roofColour = era == .industrial ? SIMD4<Float>(0.22, 0.24, 0.27, 0) : SIMD4(0.63, 0.27, 0.15, 0)
         let roof = InstanceData(model: translation(SIMD3(p.x, eave, p.y)) * rotationY(angle)
             * scaleMatrix(SIMD3(4.24, 1.15, 3.54) / metres),
-            color: SIMD4(0.63, 0.27, 0.15, 0), material: SIMD4(3, 0, 0, 0))
+            color: roofColour, material: SIMD4(3, 0, 0, 0))
         return (boxes, roof)
     }
 

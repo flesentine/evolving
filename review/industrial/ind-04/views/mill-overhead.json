@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.248,
+    0.057,
+    -0.105
+  ],
+  "fov": 48,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-04 inherited mill-yard approach overhead",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    0.254,
+    0.02,
+    -0.119
+  ],
+  "width": 1440,
+  "year": 6210
+}

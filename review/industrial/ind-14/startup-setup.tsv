@@ -1,0 +1,4 @@
+year	baseline_seconds	previous_seconds	optimized_seconds	delta_vs_baseline_pct
+6210	6.08	6.891	4.618	-24.05
+6800	6.954	8.082	5.536	-20.39
+7390	7.713	8.874	6.07	-21.3

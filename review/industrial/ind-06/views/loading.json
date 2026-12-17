@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.050875727505867045,
+    0.031898649,
+    -0.2612239923639181
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-06 Industrial loading yard",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    -0.03163021562760575,
+    0.016898649,
+    -0.2560654777963606
+  ],
+  "width": 1440,
+  "year": 6210
+}

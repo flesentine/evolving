@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    0.16927551925,
+    0.042387512,
+    -0.16461787427
+  ],
+  "fov": 54,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-12 street",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 6,
+  "snow": false,
+  "target": [
+    0.18015630178,
+    0.020387512,
+    -0.14432973595999998
+  ],
+  "width": 1440,
+  "year": 7250
+}

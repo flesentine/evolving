@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.35941505044000005,
+    0.049200535999999996,
+    -0.05287588982
+  ],
+  "fov": 56,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-05 iron-foundry street",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 3,
+  "snow": false,
+  "target": [
+    -0.366493,
+    0.045000535999999994,
+    -0.041478407
+  ],
+  "width": 1440,
+  "year": 6800
+}

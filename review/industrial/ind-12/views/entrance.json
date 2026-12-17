@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    0.19587335272,
+    0.026387512000000002,
+    -0.14856934703
+  ],
+  "fov": 54,
+  "height": 900,
+  "hour": 14.1,
+  "precipitation": 0,
+  "provenance": "IND-12 entrance",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 6,
+  "snow": false,
+  "target": [
+    0.18271995700000002,
+    0.022387512,
+    -0.13624099873999998
+  ],
+  "width": 1440,
+  "year": 7250
+}

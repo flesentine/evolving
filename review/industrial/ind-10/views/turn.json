@@ -1,0 +1,24 @@
+{
+  "animationTime" : 51.568832,
+  "eye" : [
+    0.6599145,
+    0.015187293,
+    0.21661054
+  ],
+  "fov" : 25,
+  "height" : 900,
+  "hour" : 14.2,
+  "precipitation" : 0,
+  "provenance" : "IND-10 turn",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 8,
+  "snow" : false,
+  "target" : [
+    0.64942014,
+    0.012587294,
+    0.21515484
+  ],
+  "width" : 1440,
+  "year" : 6800
+}
