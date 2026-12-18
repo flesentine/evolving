@@ -1,6 +1,6 @@
 """Coranwick's early motor-age grocer and adjoining bay-front house, in metres.
 
-Run Blender in background mode with -P Scripts/author_modern_reference.py.
+Create the initial editable source once. Export edits with build_modern_reference.py.
 """
 import math
 from pathlib import Path
@@ -10,7 +10,8 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_buildings import MB, uv
-from build_variants import OUT, atlas_material, build_object, export_object
+from build_modern_reference import COLLECTION, SOURCE
+from build_variants import atlas_material, build_object
 
 NAME = "modern-reference-high-street"
 
@@ -50,8 +51,12 @@ def saloon(mesh, x):
 def frontage():
     m = MB()
     box = m.box
+    # Keep a single runtime mesh, with selectable parts for editing in Blender.
+    groups = {"Foundation": 0}
     box((0, -.47, 0), (12.7, .94, 7), "concrete")
+    groups["Saloon"] = len(m.v)
     saloon(m, -5)
+    groups["House"] = len(m.v)
     # Rendered upper walls, projecting bay and chimney pots.
     box((-1.36, 1.42, -.12), (4.78, 2.84, 6.76), "brick")
     box((-1.36, 4.06, -.12), (4.78, 2.44, 6.76), "plaster")
@@ -68,6 +73,7 @@ def frontage():
             box((x + i * width / 2, y, z + .05), (.08, 1.44, .075), "marble")
         for dy in (-.7, .31, .7):
             box((x, y + dy, z + .05), (width + .15, .075, .09), "marble")
+    groups["Grocer"] = len(m.v)
     # Flat parapet, paired display windows and striped canvas canopy.
     box((3.62, 1.86, -.07), (5.31, 3.72, 6.78), "brick")
     box((3.62, 3.76, -.07), (5.47, .16, 6.95), "concrete")
@@ -77,10 +83,12 @@ def frontage():
         box((x, .56, 3.43), (width + .1, .15, .26), "marble")
         for dx in (-.5, 0, .5):
             box((x + dx * width, 1.5, 3.45), (.07, 1.86, .1), "oak")
+    groups["Doors and steps"] = len(m.v)
     for x in (.14, 4.15):
         box((x, 1.11, 3.37), (1, 2.22, .24), "door")
         box((x, .065, 3.53), (1.13, .13, .4), "concrete")
         box((x, 1.63, 3.5), (.66, .77, .05), "glass")
+    groups["Awning"] = len(m.v)
     for i in range(13):
         x = 1.22 + .4 * i
         mat = "tile" if i % 2 == 0 else "marble"
@@ -88,16 +96,38 @@ def frontage():
                    (x+.2, 2.57, 4.32), (x-.2, 2.57, 4.32), (0, 1, 1),
                    uv(mat, 0, 0), uv(mat, 1, 0), uv(mat, 1, 1), uv(mat, 0, 1))
         box((x, 2.49, 4.32), (.4, .17, .055), mat)
+    groups["Streetlamp"] = len(m.v)
     # Cast iron post and globe on the drive side, clear of the pedestrian lane.
     box((-3.72, 1.74, 4.64), (.12, 5.28, .12), "dark")
     box((-3.72, -.03, 4.64), (.26, 1.65, .26), "metal")
     for y, width, height, mat in [(4.29,.49,.12,"dark"), (4.6,.37,.52,"marble"),
                                   (4.92,.55,.12,"dark"), (5.04,.26,.14,"metal")]:
         box((-3.72, y, 4.64), (width, height, width), mat)
-    return m
+    return m, groups
+
+
+def main():
+    if SOURCE.exists():
+        raise FileExistsError(f"{SOURCE} already exists. Export edits with build_modern_reference.py")
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    mesh, groups = frontage()
+    obj = build_object(mesh, NAME, (0, 0, 0), atlas_material())
+    stops = list(groups.values())[1:] + [len(mesh.v)]
+    for (name, start), stop in zip(groups.items(), stops):
+        obj.vertex_groups.new(name=name).add(list(range(start, stop)), 1.0, "REPLACE")
+
+    collection = bpy.data.collections.new(COLLECTION)
+    bpy.context.scene.collection.children.link(collection)
+    for owner in list(obj.users_collection):
+        owner.objects.unlink(obj)
+    collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.context.scene.unit_settings.system = "METRIC"
+    SOURCE.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.file.pack_all()
+    bpy.ops.wm.save_as_mainfile(filepath=str(SOURCE), compress=True)
 
 
 if __name__ == "__main__":
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    obj = build_object(frontage(), NAME, (0, 0, 0), atlas_material())
-    print(export_object(obj, str(Path(OUT) / (NAME + ".civmesh"))))
+    main()
