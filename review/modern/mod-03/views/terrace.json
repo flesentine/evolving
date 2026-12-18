@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.1037613094,
+    0.027599002999999997,
+    0.29071256129999995
+  ],
+  "fov": 51,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-03 seed 7 residential plot, terrace",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.1136930231,
+    0.019599002999999997,
+    0.28180407799999996
+  ],
+  "width": 1440,
+  "year": 7410
+}

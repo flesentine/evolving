@@ -123,6 +123,9 @@ enum RiverReview {
         if IndustrialReference.enabled && record.seed == 1 && record.year == 6210 {
             try checkIndustrialReference(renderer)
         }
+        if ProcessInfo.processInfo.environment["EVOLVING_MOD03_CHECK"] == "1" {
+            try ModernHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]))
+        }
         if ProcessInfo.processInfo.environment["EVOLVING_IND03_CHECK"] == "1" {
             try IndustrialHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]))
         }

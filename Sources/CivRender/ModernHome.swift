@@ -1,0 +1,135 @@
+import simd
+
+enum ModernHome: String, CaseIterable {
+    case terrace, semi, bungalow, detached
+
+    private static let metres = RiverGraph.metresPerUnit
+    var path: String { "variants/modern-" + rawValue }
+
+    struct Lot {
+        let plot: Plot
+        let cell: Float
+        let seed: UInt64
+        let town: Int32
+
+        var form: ModernHome {
+            let x = UInt64(truncatingIfNeeded: plot.cellIndex.x) & 0xffff_ffff
+            let z = UInt64(truncatingIfNeeded: plot.cellIndex.y) << 32
+            let townKey = UInt64(truncatingIfNeeded: town) &* 0x9E37_79B9_7F4A_7C15
+            var rng = SplitMix64(seed: seed ^ townKey ^ x ^ z)
+            return ModernHome.allCases[Int(rng.next() % UInt64(ModernHome.allCases.count))]
+        }
+    }
+
+    // Authored path centres in metres, from the front door to the garden gate.
+    var doors: [Float] {
+        switch self {
+        case .terrace: return [-3.9, -0.8, 2.3]
+        case .semi: return [-3.39, 3.39]
+        case .bungalow: return [0]
+        case .detached: return [0.33]
+        }
+    }
+
+    func entranceClearance(bounds: [SIMD2<Float>], model: simd_float4x4) -> [[SIMD2<Float>]] {
+        let lip = bounds[2].y
+        return doors.map { door in
+            RiverPlacement.transformed([
+                SIMD2(door - 0.52, lip), SIMD2(door + 0.52, lip),
+                SIMD2(door + 0.52, lip + 0.85), SIMD2(door - 0.52, lip + 0.85),
+            ], by: model)
+        }
+    }
+
+    static func place(in geometry: inout CityBuilder.Geometry, scene: WorldScene,
+                      site: inout BronzeLayout.Site, clearance: inout FieldSurface.Mask) {
+        // Keep each fallback plot occupied until its turn. Exclude only its own
+        // original rectangle so a failed fit never costs a neighbour its house.
+        var originals = FieldSurface.Mask()
+        var lots: [(String, Lot, InstanceData, Range<Int>)] = []
+        for path in geometry.modernPlots.keys.sorted() {
+            guard let plots = geometry.modernPlots[path], let entries = geometry.buildings[path] else { continue }
+            let bounds = RiverPlacement.authoredBounds(path)
+            geometry.buildings[path] = entries.filter { entry in
+                guard let lot = plots[entry.model.columns.3] else { return true }
+                let first = originals.polygonCount
+                originals.insertFootprint(RiverPlacement.transformed(bounds, by: entry.model))
+                lots.append((path, lot, entry, first..<originals.polygonCount))
+                return false
+            }
+        }
+        ClassicalPaving.reserve(geometry, in: &site)
+        site.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
+        site.solid.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
+        site.solid.insert(FieldSurface.Mask(mesh: scene.yardMesh))
+
+        let streets = FieldSurface.Mask(mesh: scene.streetMesh)
+        for (path, lot, original, own) in lots {
+            let form = lot.form
+            guard let (model, outline, thresholds) = form.fit(lot, original: original, site: site,
+                streets: streets, originals: originals, excluding: own) else {
+                geometry.buildings[path, default: []].append(original)
+                continue
+            }
+            var house = original
+            house.model = model
+            geometry.buildings[form.path, default: []].append(house)
+            for area in [outline] + thresholds {
+                site.solid.insertFootprint(area)
+                clearance.insertFootprint(area)
+            }
+        }
+    }
+
+    private func fit(_ lot: Lot, original: InstanceData, site: BronzeLayout.Site,
+                     streets: FieldSurface.Mask, originals: FieldSurface.Mask,
+                     excluding own: Range<Int>) -> (simd_float4x4, [SIMD2<Float>], [[SIMD2<Float>]])? {
+        let bounds = RiverPlacement.authoredBounds(path)
+        guard bounds.count == 4 else { return nil }
+        let dimensions = bounds[2] - bounds[0]
+        let plot = lot.plot
+        let forward = plot.frontage
+        let across = SIMD2(forward.y, -forward.x)
+        let half = lot.cell * 0.5
+        // The legacy grid sometimes crosses the original plot centre. Try
+        // the adjacent block interiors while keeping the door on its near side.
+        let placements: [(SIMD2<Float>, SIMD2<Float>)] = [
+            (NeolithicPeople.xz(original.model.columns.3), forward),
+            (plot.center + (across - forward) * half, forward),
+            (plot.center - (across + forward) * half, forward),
+            (plot.center + (across + forward) * half, -forward),
+            (plot.center - (across - forward) * half, -forward),
+        ]
+        for (position, front) in placements {
+            let right = SIMD2(front.y, -front.x)
+            let origin = position - front * (0.75 / Self.metres)
+            for size: Float in [1, 0.92, 0.84] {
+                let scale = size / Self.metres
+                guard dimensions.x * scale <= plot.width, dimensions.y * scale <= plot.depth else { continue }
+                var model = simd_float4x4(columns: (
+                    SIMD4(right.x * scale, 0, right.y * scale, 0), SIMD4(0, scale, 0, 0),
+                    SIMD4(front.x * scale, 0, front.y * scale, 0), SIMD4(origin.x, 0, origin.y, 1)))
+                let outline = RiverPlacement.transformed(bounds, by: model)
+                guard site.clear(outline, margin: 0.65 / Self.metres),
+                      !originals.intersectsFootprint(outline, excluding: own),
+                      !streets.intersectsFootprint(outline) else { continue }
+                let samples = BronzeHome.foundationSamples(outline)
+                let heights = samples.map(site.ground)
+                guard samples.allSatisfy(site.dry), let low = heights.min(), let high = heights.max(),
+                      high - low <= 1.55 * scale else { continue }
+                let thresholds = entranceClearance(bounds: bounds, model: model)
+                guard thresholds.allSatisfy({ threshold in
+                    site.clear(threshold, margin: 0.25 / Self.metres)
+                        && !originals.intersectsFootprint(threshold, excluding: own)
+                        && !streets.intersectsFootprint(threshold)
+                        && BronzeHome.foundationSamples(threshold).allSatisfy {
+                            site.dry($0) && abs(high - site.ground($0)) <= 0.18 / Self.metres
+                        }
+                }) else { continue }
+                model.columns.3.y = high
+                return (model, outline, thresholds)
+            }
+        }
+        return nil
+    }
+}

@@ -1349,6 +1349,15 @@ final class Renderer: NSObject, MTKViewDelegate {
                 }
             }
         }
+        if simulation.era == .modern && !ModernReference.applies(seed: simulation.seed, year: simulation.year) {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                                                   treeOrigins: trees.conifers + trees.broadleaves)
+            reserveRoadFurniture(in: &site)
+            site.solid.insert(classicalHomeClearance)
+            if let retained = modernIndustrial { site.solid.insertFootprint(retained.walk.outline) }
+            ModernHome.place(in: &geometry, scene: scene, site: &site, clearance: &classicalHomeClearance)
+        }
         do { try scene.rebuildClassicalPaving(civicPaving) }
         catch { NSLog("Evolving: Classical paving failed — \(error)") }
         do { try scene.rebuildClassicalApproaches(approachPaving) }
@@ -1572,7 +1581,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 nearbyBuildings.insert(entry.path)
             }
         }
-        let townActivityClearance = simulation.era == .renaissance || industrialRenaissanceLandmark != nil || !industrialPeople.isEmpty || industrialCart != nil || industrialStation != nil || modernIndustrial != nil
+        let townActivityClearance = simulation.era == .renaissance || industrialRenaissanceLandmark != nil || !industrialPeople.isEmpty || industrialCart != nil || industrialStation != nil || simulation.era == .modern
             ? classicalHomeClearance : FieldSurface.Mask()
         townActivities = TownActivity.choose(geometry.activityCandidates, geometry: geometry, scene: scene,
                                              reserved: townActivityClearance)

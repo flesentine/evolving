@@ -90,9 +90,14 @@ enum FieldSurface {
             insert(polygon)
         }
 
+        var polygonCount: Int { polygons.count }
+
         func intersectsFootprint(_ points: [SIMD2<Float>]) -> Bool {
-            let polygon = points.map(FieldSurface.projection)
-            return intersects(polygon)
+            intersectsFootprint(points, excluding: 0..<0)
+        }
+
+        func intersectsFootprint(_ points: [SIMD2<Float>], excluding range: Range<Int>) -> Bool {
+            intersects(points.map(FieldSurface.projection), excluding: range)
         }
 
         fileprivate func intersects(_ polygon: [Vertex], excluding excluded: Range<Int> = 0..<0) -> Bool {

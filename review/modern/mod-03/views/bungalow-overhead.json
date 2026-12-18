@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.1390191918,
+    0.045882042,
+    0.24222795755999998
+  ],
+  "fov": 51,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-03 seed 7 residential plot, bungalow-overhead",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.1424889903,
+    0.020882042000000003,
+    0.24582802626
+  ],
+  "width": 1440,
+  "year": 7410
+}
