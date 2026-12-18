@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.0427769292,
+    0.05044791,
+    0.19632363755999999
+  ],
+  "fov": 51,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-04 seed 7 commercial plot, chemist-barber-overhead",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.046246728200000004,
+    0.025447909999999997,
+    0.19992370626
+  ],
+  "width": 1440,
+  "year": 7410
+}

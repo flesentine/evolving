@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.08677131882,
+    0.0393142,
+    0.01940313225
+  ],
+  "fov": 62,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-04 seed 7 high street, bakery-cafe",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.09582003545000001,
+    0.0339642,
+    0.019055675680000002
+  ],
+  "width": 1440,
+  "year": 7410
+}

@@ -190,7 +190,7 @@ final class WorldScene {
         if ModernReference.enabled { referencePaths.append(ModernReference.path) }
         let renaissancePaths = RenaissanceHome.allCases.map(\.path) + RenaissanceProps.Kind.allCases.map(\.path)
         let industrialPaths = IndustrialHome.allCases.map(\.path) + IndustrialWorks.allCases.map(\.path)
-        referencePaths += ModernHome.allCases.map(\.path)
+        referencePaths += ModernFrontage.allCases.map(\.path)
         for path in BuildingCatalog.allPaths + referencePaths + medievalPaths + renaissancePaths + industrialPaths {
             guard let asset = try? CivMesh.load(named: path + ".civmesh"),
                   let mesh = try? Mesh(device: context.device,

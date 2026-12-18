@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.03974529889,
+    0.03324791,
+    0.18813466834
+  ],
+  "fov": 51,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-04 seed 7 high street, chemist-barber",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.046246728200000004,
+    0.02609791,
+    0.19992370626
+  ],
+  "width": 1440,
+  "year": 7410
+}

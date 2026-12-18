@@ -81,7 +81,7 @@ enum IndustrialTransitionCheck {
         let baseline = CityBuilder.build(settlements: target.settlements, era: target.era, year: target.year,
             terrain: scene.terrain, seed: seed, riverField: scene.riverField, renderedGround: scene.renderedTerrainHeight(at:),
             renderedTint: scene.renderedTerrainTint(at:))
-        // Only eligible ground-level residential entries may be replaced.
+        // Only eligible ground-level residential and commercial entries may be replaced.
         let submittedDirect = direct.submittedBuildings()
         let expected = Dictionary(grouping: submittedDirect, by: \.path)
         guard submittedDirect.count == baseline.buildings.values.reduce(1, { $0 + $1.count }) else {
@@ -92,7 +92,7 @@ enum IndustrialTransitionCheck {
             let fixed = originals.filter { eligible[$0.model.columns.3] == nil }
             let uploaded = expected[path, default: []].map(\.instance)
             guard uploaded.count >= fixed.count, zip(fixed, uploaded).allSatisfy({ same($0, $1) }) else {
-                throw SnapshotError.write("IND-13 changed non-residential or elevated building \(path)")
+                throw SnapshotError.write("IND-13 changed protected building \(path)")
             }
         }
         for (renderer, suffix) in [(direct, ""), (scrub, "-scrub"), (jumped, "-jump")] {
@@ -148,6 +148,6 @@ enum IndustrialTransitionCheck {
                 }
             }
         }
-        print("PASS IND-13 \(town.name) centre 7390–7410, exact 7399 \(building.path), connected access, blocked rejection, stable Modern housing and three access paths")
+        print("PASS IND-13 \(town.name) centre 7390–7410, exact 7399 \(building.path), connected access, blocked rejection, stable Modern frontages and three access paths")
     }
 }

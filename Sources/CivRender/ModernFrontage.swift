@@ -1,7 +1,13 @@
 import simd
 
-enum ModernHome: String, CaseIterable {
+enum ModernFrontage: String, CaseIterable {
     case terrace, semi, bungalow, detached
+    case bakeryCafe = "bakery-cafe"
+    case booksNews = "books-news"
+    case chemistBarber = "chemist-barber"
+
+    static let homes: [Self] = [.terrace, .semi, .bungalow, .detached]
+    static let shops: [Self] = [.bakeryCafe, .booksNews, .chemistBarber]
 
     private static let metres = RiverGraph.metresPerUnit
     var path: String { "variants/modern-" + rawValue }
@@ -12,22 +18,23 @@ enum ModernHome: String, CaseIterable {
         let seed: UInt64
         let town: Int32
 
-        var form: ModernHome {
+        func choice(from options: [ModernFrontage]) -> ModernFrontage {
             let x = UInt64(truncatingIfNeeded: plot.cellIndex.x) & 0xffff_ffff
             let z = UInt64(truncatingIfNeeded: plot.cellIndex.y) << 32
             let townKey = UInt64(truncatingIfNeeded: town) &* 0x9E37_79B9_7F4A_7C15
             var rng = SplitMix64(seed: seed ^ townKey ^ x ^ z)
-            return ModernHome.allCases[Int(rng.next() % UInt64(ModernHome.allCases.count))]
+            return options[Int(rng.next() % UInt64(options.count))]
         }
     }
 
-    // Authored path centres in metres, from the front door to the garden gate.
+    // Authored path centres in metres, at the garden gate or pavement edge.
     var doors: [Float] {
         switch self {
         case .terrace: return [-3.9, -0.8, 2.3]
         case .semi: return [-3.39, 3.39]
         case .bungalow: return [0]
         case .detached: return [0.33]
+        case .bakeryCafe, .booksNews, .chemistBarber: return [-3, 3]
         }
     }
 
@@ -64,10 +71,30 @@ enum ModernHome: String, CaseIterable {
         site.solid.insert(FieldSurface.Mask(mesh: scene.yardMesh))
 
         let streets = FieldSurface.Mask(mesh: scene.streetMesh)
+        var shopTowns = Set<Int32>()
+        var shopCounts = [Self: Int]()
         for (path, lot, original, own) in lots {
-            let form = lot.form
-            guard let (model, outline, thresholds) = form.fit(lot, original: original, site: site,
-                streets: streets, originals: originals, excluding: own) else {
+            // Main-street flats can also carry shops below. Limit mixed-use
+            // infill to one site per town, with residential fallback.
+            let commercial = lot.plot.district == .commercial
+            var form = lot.choice(from: Self.homes)
+            var fit = commercial ? nil : form.fit(lot, original: original, site: site,
+                streets: streets, originals: originals, excluding: own)
+            let mixed = lot.plot.frontageRank <= 1 && !shopTowns.contains(lot.town)
+                && (fit == nil || lot.plot.frontageRank == 0)
+            if commercial || mixed {
+                let preferred = lot.choice(from: Self.shops)
+                let least = Self.shops.map { shopCounts[$0, default: 0] }.min()!
+                if let shop = ([preferred] + Self.shops).first(where: { shopCounts[$0, default: 0] == least }),
+                   let shopFit = shop.fit(lot, original: original, site: site,
+                       streets: streets, originals: originals, excluding: own) {
+                    form = shop
+                    fit = shopFit
+                    shopCounts[form, default: 0] += 1
+                    shopTowns.insert(lot.town)
+                }
+            }
+            guard let (model, outline, thresholds) = fit else {
                 geometry.buildings[path, default: []].append(original)
                 continue
             }
@@ -93,13 +120,27 @@ enum ModernHome: String, CaseIterable {
         let half = lot.cell * 0.5
         // The legacy grid sometimes crosses the original plot centre. Try
         // the adjacent block interiors while keeping the door on its near side.
-        let placements: [(SIMD2<Float>, SIMD2<Float>)] = [
+        var placements: [(SIMD2<Float>, SIMD2<Float>)] = [
             (NeolithicPeople.xz(original.model.columns.3), forward),
             (plot.center + (across - forward) * half, forward),
             (plot.center - (across + forward) * half, forward),
             (plot.center + (across + forward) * half, -forward),
             (plot.center - (across - forward) * half, -forward),
         ]
+        if Self.shops.contains(self) {
+            // Corner shops can face either street. Try both sides of the block
+            // before declining a tight site, without reducing any clearance.
+            for side in [forward, -forward, across, -across] {
+                let tangent = SIMD2(side.y, -side.x)
+                let depths: [Float] = plot.district == .commercial ? [0, 1, -1, 1.5, -1.5, 2, -2] : [0, 1, -1]
+                for depth in depths {
+                    for lateral in depths {
+                        let offset = (tangent * lateral - side * depth) * half
+                        placements.append((plot.center + offset, side))
+                    }
+                }
+            }
+        }
         for (position, front) in placements {
             let right = SIMD2(front.y, -front.x)
             let origin = position - front * (0.75 / Self.metres)
@@ -110,9 +151,9 @@ enum ModernHome: String, CaseIterable {
                     SIMD4(right.x * scale, 0, right.y * scale, 0), SIMD4(0, scale, 0, 0),
                     SIMD4(front.x * scale, 0, front.y * scale, 0), SIMD4(origin.x, 0, origin.y, 1)))
                 let outline = RiverPlacement.transformed(bounds, by: model)
-                guard site.clear(outline, margin: 0.65 / Self.metres),
+                guard !streets.intersectsFootprint(outline),
                       !originals.intersectsFootprint(outline, excluding: own),
-                      !streets.intersectsFootprint(outline) else { continue }
+                      site.clear(outline, margin: 0.65 / Self.metres) else { continue }
                 let samples = BronzeHome.foundationSamples(outline)
                 let heights = samples.map(site.ground)
                 guard samples.allSatisfy(site.dry), let low = heights.min(), let high = heights.max(),

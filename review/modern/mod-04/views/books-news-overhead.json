@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.0439797596,
+    0.055285388000000005,
+    0.11830274664
+  ],
+  "fov": 51,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-04 seed 7 commercial plot, books-news-overhead",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.0429333541,
+    0.030285388000000003,
+    0.12319202443999999
+  ],
+  "width": 1440,
+  "year": 7410
+}

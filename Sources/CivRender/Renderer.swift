@@ -1356,7 +1356,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             reserveRoadFurniture(in: &site)
             site.solid.insert(classicalHomeClearance)
             if let retained = modernIndustrial { site.solid.insertFootprint(retained.walk.outline) }
-            ModernHome.place(in: &geometry, scene: scene, site: &site, clearance: &classicalHomeClearance)
+            ModernFrontage.place(in: &geometry, scene: scene, site: &site, clearance: &classicalHomeClearance)
         }
         do { try scene.rebuildClassicalPaving(civicPaving) }
         catch { NSLog("Evolving: Classical paving failed — \(error)") }
