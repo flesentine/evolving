@@ -155,6 +155,7 @@ enum ModernNeighbourhood {
                             box(-1.57, z, 0.19, SIMD3(0.4, 0.58, 0.12), SIMD3(repeating: 0.17))
                         }
                     } else {
+                        ModernVehicle.park(in: &geometry, lot: lot, paving: mesh.mask, index: layout.bays.count)
                         layout.bays.append(lot)
                     }
                     added = true

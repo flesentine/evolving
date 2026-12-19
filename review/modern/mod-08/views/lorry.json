@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.12438932581600001,
+    0.029035431,
+    0.0450783851288
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-08, seed 7, year 7410, parked lorry",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.11780611,
+    0.026607431,
+    0.047952626
+  ],
+  "width": 1440,
+  "year": 7410
+}
