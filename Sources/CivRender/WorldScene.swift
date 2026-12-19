@@ -863,13 +863,13 @@ final class WorldScene {
         activityStreets.insert(vertices: paving.vertices, indices: paving.indices)
     }
 
-    func clipIndustrialStreets(around buildings: FieldSurface.Mask) throws {
+    func cutStreets(around buildings: FieldSurface.Mask, inlay: SIMD4<Float>? = nil) throws {
         guard let mesh = streetMesh, let buffer = mesh.indexBuffer else { return }
         let vertices = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
         let indices = buffer.contents().assumingMemoryBound(to: UInt32.self)
         var clippedVertices = Array(UnsafeBufferPointer(start: vertices, count: mesh.vertexCount))
         var clippedIndices = Array(UnsafeBufferPointer(start: indices, count: mesh.indexCount))
-        FieldSurface.exclude(buildings, from: &clippedVertices, indices: &clippedIndices)
+        FieldSurface.exclude(buildings, from: &clippedVertices, indices: &clippedIndices, inlay: inlay)
         streetMesh = clippedIndices.isEmpty ? nil : try Mesh(device: device, vertices: clippedVertices,
                                                              indices: clippedIndices)
         activityStreets = FieldSurface.Mask(mesh: streetMesh)

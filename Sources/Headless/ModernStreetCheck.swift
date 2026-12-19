@@ -1,0 +1,112 @@
+import simd
+
+enum ModernStreetCheck {
+    static func run(_ renderer: Renderer, near focus: SIMD2<Float>) throws {
+        try checkPaintPartition()
+        let scene = renderer.scene
+        let layout = renderer.modernStreet
+        let m = RiverGraph.metresPerUnit
+        let streets = FieldSurface.Mask(mesh: scene.streetMesh)
+        let paths = FieldSurface.Mask(mesh: scene.classicalPavingMesh)
+        print("MOD-07 counts: \(layout.crossings.count) crossings, \(layout.dashes.count) dashes, \(layout.lamps.count) lights")
+        guard let mesh = scene.streetMesh, let buffer = mesh.indexBuffer,
+              !layout.crossings.isEmpty, !layout.dashes.isEmpty, !layout.lamps.isEmpty else {
+            throw SnapshotError.write("MOD-07 missing road markings, lamps or crossings")
+        }
+        let vertices = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
+        let indices = buffer.contents().assumingMemoryBound(to: UInt32.self)
+        var painted: [UInt32] = []
+        var actual: Double = 0
+        for i in stride(from: 0, to: mesh.indexCount, by: 3) {
+            let ids = [indices[i], indices[i + 1], indices[i + 2]]
+            let triangle = ids.map { vertices[Int($0)] }
+            guard triangle.contains(where: { $0.color == ModernStreet.paint }) else { continue }
+            guard triangle.allSatisfy({ $0.color == ModernStreet.paint }),
+                  RiverPolygon.area(triangle) <= 0 else {
+                throw SnapshotError.write("MOD-07 mixed or inverted street paint")
+            }
+            painted += ids
+            actual += abs(RiverPolygon.area(triangle))
+        }
+        let paint = FieldSurface.Mask(vertices: Array(UnsafeBufferPointer(start: vertices, count: mesh.vertexCount)),
+                                      indices: painted)
+        var expected: Double = 0
+        for mark in layout.dashes + layout.crossings.flatMap(\.stripes) {
+            let centre = (mark[0] + mark[2]) * 0.5
+            expected += Double(simd_distance(mark[0], mark[1]) * simd_distance(mark[1], mark[2]))
+            guard paint.coversFootprint(mark.map { centre + ($0 - centre) * 0.94 }),
+                  !scene.riverField.intersectsFootprint(mark), !scene.riverBankFootprint.intersectsFootprint(mark) else {
+                throw SnapshotError.write("MOD-07 missing or wet paint at \(centre)")
+            }
+        }
+        guard abs(actual - expected) <= expected * 0.001 else {
+            throw SnapshotError.write("MOD-07 paint area mismatch: \(actual) vs \(expected) world units squared")
+        }
+        for crossing in layout.crossings {
+            guard paths.covers(crossing.walk.a), paths.covers(crossing.walk.b),
+                  ModernStreet.continuous(crossing.walk, along: crossing.along, masks: [paths, streets]) else {
+                throw SnapshotError.write("MOD-07 incomplete crossing at \(crossing.centre)")
+            }
+        }
+        var submitted = CityBuilder.Geometry()
+        _ = renderer.readSubmittedStaticInstances(into: &submitted)
+        for lamp in layout.lamps {
+            guard lamp.parts.allSatisfy({ part in
+                submitted.boxes.contains { $0.model == part.model && $0.color == part.color }
+            }), let foot = lamp.parts.first, let head = lamp.parts.last, head.color.w > 1.5 else {
+                throw SnapshotError.write("MOD-07 missing lamp part at \(lamp.base)")
+            }
+            let outline = RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: foot.model)
+            let bottom = (foot.model * SIMD4(0, -0.5, 0, 1)).y
+            guard !streets.intersectsFootprint(outline), !paths.intersectsFootprint(outline),
+                  !scene.riverField.intersectsFootprint(outline), !scene.riverBankFootprint.intersectsFootprint(outline),
+                  outline.allSatisfy({ scene.renderedTerrainHeight(at: $0) >= bottom }) else {
+                throw SnapshotError.write("MOD-07 obstructed or unsupported lamp at \(lamp.base)")
+            }
+        }
+        let ordered = layout.crossings.sorted { simd_distance($0.centre, focus) < simd_distance($1.centre, focus) }
+        for crossing in ordered.prefix(8) {
+            let p = crossing.centre
+            let v = crossing.along
+            let nearby = layout.lamps.contains { simd_distance($0.base, p) < 7 / m }
+            print("MOD-07 crossing \(p.x) \(scene.renderedTerrainHeight(at: p)) \(p.y) \(v.x) \(v.y) \(nearby)")
+        }
+        for dash in layout.dashes.prefix(6) {
+            let p = (dash[0] + dash[2]) * 0.5
+            let v = simd_normalize(dash[1] - dash[0])
+            print("MOD-07 avenue \(p.x) \(scene.renderedTerrainHeight(at: p)) \(p.y) \(v.x) \(v.y)")
+        }
+        print("PASS MOD-07 submitted paint, crossing continuity and grounded emissive lamps")
+    }
+
+    // A pair of 10 cm stripes leaves a 1 cm asphalt gap. Its 0.01 m² area
+    // is below the crop cutoff but it must survive a street paint cut.
+    private static func checkPaintPartition() throws {
+        let m = RiverGraph.metresPerUnit
+        let axis = SIMD2<Float>(1, 0)
+        let square = ModernStreet.rectangle(.zero, along: axis, length: 1, width: 1)
+        var vertices = square.map {
+            Vertex(position: SIMD3($0.x, $0.x * 0.1, $0.y), normal: SIMD3(0, 1, 0), rgb: .zero)
+        }
+        var indices: [UInt32] = [0, 2, 1, 0, 3, 2]
+        var stripes = FieldSurface.Mask()
+        for sign: Float in [-1, 1] {
+            stripes.insertFootprint(ModernStreet.rectangle(axis * (sign * 0.055 / m),
+                                                          along: axis, length: 0.1, width: 1))
+        }
+        FieldSurface.exclude(stripes, from: &vertices, indices: &indices, inlay: ModernStreet.paint)
+        var area: Double = 0
+        var asphalt: [UInt32] = []
+        for i in stride(from: 0, to: indices.count, by: 3) {
+            let face = Array(indices[i...i + 2])
+            let triangle = face.map { vertices[Int($0)] }
+            area += abs(RiverPolygon.area(triangle))
+            if triangle[0].color != ModernStreet.paint { asphalt += face }
+        }
+        let bare = FieldSurface.Mask(vertices: vertices, indices: asphalt)
+        guard abs(area * Double(m * m) - 1) < 0.0001,
+              bare.covers(SIMD2(0, 0.25 / m)), !bare.covers(SIMD2(0.05 / m, 0.25 / m)) else {
+            throw SnapshotError.write("MOD-07 paint changed the street area or removed the asphalt gap")
+        }
+    }
+}

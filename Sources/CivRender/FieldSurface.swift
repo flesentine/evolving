@@ -176,7 +176,12 @@ enum FieldSurface {
         Vertex(position: SIMD3(p.x, 0, p.y), normal: SIMD3(0, 1, 0), rgb: .zero)
     }
 
-    private static func cut(_ field: [Vertex], around obstacles: [[Vertex]]) -> [[Vertex]] {
+    private static func cut(_ field: [Vertex], around obstacles: [[Vertex]],
+                            inlay: SIMD4<Float>? = nil) -> [[Vertex]] {
+        // Paint is a partition of a continuous surface. The crop sliver
+        // filter would leave holes between adjacent crossing stripes.
+        let minimum = inlay == nil ? minFragmentArea : RiverPolygon.areaEpsilon
+        var painted: [[Vertex]] = []
         var pieces = [(polygon: field, box: Bounds(field))]
         var next: [(polygon: [Vertex], box: Bounds)] = []
         for obstacle in obstacles {
@@ -203,22 +208,28 @@ enum FieldSurface {
                     next.append(piece)
                     continue
                 }
+                if let inlay {
+                    var face = inside[points.count]
+                    for k in face.indices { face[k].color = inlay }
+                    painted.append(face)
+                }
                 for i in points.indices {
                     let fragment = RiverPolygon.clip(inside[i], a: points[i],
                         b: points[(i + 1) % points.count], inside: false)
-                    if abs(RiverPolygon.area(fragment)) >= minFragmentArea {
+                    if abs(RiverPolygon.area(fragment)) >= minimum {
                         next.append((fragment, Bounds(fragment)))
                     }
                 }
             }
             swap(&pieces, &next)
         }
-        return pieces.map(\.polygon)
+        return pieces.map(\.polygon) + painted
     }
 
     /// Clip uploaded ribbons around reserved pads without resampling or
     /// offsetting the triangles outside the pads.
-    static func exclude(_ clearance: Mask, from vertices: inout [Vertex], indices: inout [UInt32]) {
+    static func exclude(_ clearance: Mask, from vertices: inout [Vertex], indices: inout [UInt32],
+                        inlay: SIMD4<Float>? = nil) {
         guard !clearance.isEmpty else { return }
         // Face cuts are independent. Only collect replacements concurrently,
         // then append vertices and assign indices in original submission order.
@@ -238,7 +249,7 @@ enum FieldSurface {
                 }
                 guard !obstacles.isEmpty else { continue }
                 let winding = RiverPolygon.area(triangle)
-                var pieces = cut(triangle, around: obstacles)
+                var pieces = cut(triangle, around: obstacles, inlay: inlay)
                 for k in pieces.indices where RiverPolygon.area(pieces[k]) * winding < 0 {
                     pieces[k].reverse()
                 }

@@ -169,6 +169,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var medievalAccess: [MedievalPublicSpace.Access] = []
     private(set) var renaissanceReferenceStage: MedievalReference.Stage?
     private(set) var industrialReferenceStage: MedievalReference.Stage?
+    private(set) var modernStreet = ModernStreet.Layout()
     private(set) var modernLayout = ModernNeighbourhood.Layout()
     private(set) var industrialAccess: [IndustrialAccess.Link] = []
     private(set) var industrialMillAccess: IndustrialAccess.Link?
@@ -1224,7 +1225,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             industrialAccess = IndustrialHome.place(in: &geometry, scene: scene, site: &site)
             var occupied = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads, treeOrigins: [])
             ClassicalPaving.reserve(geometry, in: &occupied)
-            do { try scene.clipIndustrialStreets(around: occupied.solid) }
+            do { try scene.cutStreets(around: occupied.solid) }
             catch { NSLog("Evolving: Industrial street clearance failed — \(error)") }
             for link in industrialAccess { civicPaving.append(link.paving) }
             if let mill = industrialRenaissanceLandmark?.mill {
@@ -1311,6 +1312,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 civicPaving.append(wharf.paving)
             }
         }
+        modernStreet = ModernStreet.Layout()
         modernLayout = ModernNeighbourhood.Layout()
         modernReferenceStage = nil
         modernIndustrial = nil
@@ -1357,11 +1359,15 @@ final class Renderer: NSObject, MTKViewDelegate {
             for link in modernLayout.links { civicPaving.append(link.paving) }
             var occupied = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads, treeOrigins: [])
             ClassicalPaving.reserve(geometry, in: &occupied)
-            do { try scene.clipIndustrialStreets(around: occupied.solid) }
+            do { try scene.cutStreets(around: occupied.solid) }
             catch { NSLog("Evolving: Modern street clearance failed — \(error)") }
             site.solid.insert(occupied.solid)
             ModernNeighbourhood.roadside(&geometry, scene: scene, site: &site, layout: &modernLayout,
                                          clearance: &classicalHomeClearance, paving: &civicPaving)
+            modernStreet = ModernStreet.plan(&geometry, scene: scene, site: &site,
+                                              clearance: &classicalHomeClearance, paving: civicPaving)
+            do { try scene.cutStreets(around: modernStreet.markings, inlay: ModernStreet.paint) }
+            catch { NSLog("Evolving: Modern street markings failed — \(error)") }
         }
         do { try scene.rebuildClassicalPaving(civicPaving) }
         catch { NSLog("Evolving: Classical paving failed — \(error)") }
