@@ -30,19 +30,8 @@ enum ModernNeighbourhoodCheck {
             }
             gates.remove(at: gate)
         }
-        guard !layout.pavement.indices.isEmpty else { throw SnapshotError.write("MOD-06 missing footways") }
-        for i in stride(from: 0, to: layout.pavement.indices.count, by: 3) {
-            let triangle = (0..<3).map { j -> SIMD2<Float> in
-                let v = layout.pavement.vertices[Int(layout.pavement.indices[i + j])].position
-                return SIMD2(v.x, v.z)
-            }
-            let centre = (triangle[0] + triangle[1] + triangle[2]) / 3
-            if abs(RiverPolygon.area(triangle.map { Vertex(position: SIMD3($0.x, 0, $0.y), normal: .zero, rgb: .zero) })) > RiverPolygon.areaEpsilon {
-                guard paving.covers(centre), !scene.riverField.intersectsFootprint(triangle) else {
-                    throw SnapshotError.write("MOD-06 missing or wet pavement at \(centre)")
-                }
-            }
-        }
+        try checkThinFace()
+        try checkFootways(layout.pavement, scene: scene)
         guard let drive = drives.first, let park = layout.parks.first, let bay = layout.bays.first else {
             throw SnapshotError.write("MOD-06 missing driveway, park or parking bay")
         }
@@ -80,5 +69,58 @@ enum ModernNeighbourhoodCheck {
             print("MOD-06 \(name) \(p.x) \(scene.renderedTerrainHeight(at: p)) \(p.y) \(front.x) \(front.y)")
         }
         print("PASS MOD-06 \(layout.links.count) connected entrances, dry streets, max grade error \(worst) m")
+    }
+
+    // Clipped faces can be narrower than one Float step at their centroid.
+    // Count exact indexed positions, including grade, winding and multiplicity.
+    private struct Faces {
+        var counts: [[SIMD3<Float>]: Int] = [:]
+
+        mutating func take(_ face: [SIMD3<Float>]) -> Bool {
+            guard let n = counts[face], n > 0 else { return false }
+            counts[face] = n - 1
+            return true
+        }
+    }
+
+    private static func checkFootways(_ planned: ClassicalPaving.MeshData, scene: WorldScene) throws {
+        guard !planned.indices.isEmpty, let mesh = scene.classicalPavingMesh, let buffer = mesh.indexBuffer else {
+            throw SnapshotError.write("MOD-06 missing footways")
+        }
+        let vertices = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
+        let indices = buffer.contents().assumingMemoryBound(to: UInt32.self)
+        var submitted = Faces()
+        for i in stride(from: 0, to: mesh.indexCount, by: 3) {
+            let face = (0..<3).map { vertices[Int(indices[i + $0])].position }
+            submitted.counts[face, default: 0] += 1
+        }
+        for i in stride(from: 0, to: planned.indices.count, by: 3) {
+            let face = (0..<3).map { planned.vertices[Int(planned.indices[i + $0])] }
+            guard submitted.take(face.map(\.position)) else {
+                throw SnapshotError.write("MOD-06 missing or changed pavement face at \(face[0].position)")
+            }
+            guard RiverPolygon.area(face) < -RiverPolygon.areaEpsilon else {
+                throw SnapshotError.write("MOD-06 degenerate or inverted pavement at \(face[0].position)")
+            }
+            let footprint = face.map { SIMD2($0.position.x, $0.position.z) }
+            guard !scene.riverField.intersectsFootprint(footprint) else {
+                throw SnapshotError.write("MOD-06 wet pavement at \(footprint[0])")
+            }
+        }
+        print("MOD-06 matched \(planned.indices.count / 3) dry footway faces in paving buffers")
+    }
+
+    private static func checkThinFace() throws {
+        // Seed 1, year 7800. XZ in world units, flattened for the matching test.
+        let face: [SIMD3<Float>] = [SIMD3(0.17118338, 0, -0.007832885),
+                                    SIMD3(0.17124788, 0, -0.007992517),
+                                    SIMD3(0.17151158, 0, -0.0086451145)]
+        var shifted = face
+        shifted[1].y += 0.001 / RiverGraph.metresPerUnit // 1 mm
+        var submitted = Faces(counts: [face: 1])
+        guard !submitted.take(shifted), !submitted.take(Array(face.reversed())),
+              submitted.take(face), !submitted.take(face) else {
+            throw SnapshotError.write("MOD-06 thin pavement face matching failed")
+        }
     }
 }

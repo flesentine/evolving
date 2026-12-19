@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.17331428,
+    0.040486102,
+    -0.007156839
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-06 pavement regression, seed 1 at year 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 1,
+  "snow": false,
+  "target": [
+    0.17131428,
+    0.024486102,
+    -0.008156839
+  ],
+  "width": 1440,
+  "year": 7800
+}

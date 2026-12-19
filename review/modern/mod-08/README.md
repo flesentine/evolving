@@ -40,7 +40,7 @@ Two Blender 5.2 exports produced identical bytes across 16 assets. All 11 existi
 | 1 | 7800 | 11 | 27.2 mm | Pass |
 | 11 | 7800 | 16 | 8.4 mm | Pass |
 
-The 30 mm test limit applies at the vertices across the tyre width. Axle centres must fit the slope within 25 mm for placement. The original seed 7 neighbourhood check passed with all 89 entrances. A separate MOD-06 check at seed 1, year 7800 reported missing or wet pavement at (0.17131428, −0.008156839) world units. The unmodified MOD-07 binary reproduced the identical failure. Track that pavement separately before release. Background pedestrian proportions remain MOD-17 work.
+The 30 mm test limit applies at the vertices across the tyre width. Axle centres must fit the slope within 25 mm for placement. The original seed 7 neighbourhood check passed with all 89 entrances. A separate MOD-06 check at seed 1, year 7800 reported missing or wet pavement at (0.17131428, −0.008156839) world units. The unmodified MOD-07 binary reproduced the identical failure. The [MOD-06 follow-up](../mod-06/README.md#seed-1-pavement-regression) confirmed a rounded centroid outside a dry, submitted face and fixed the check. Background pedestrian proportions remain MOD-17 work.
 
 ## Installed Timeline
 
