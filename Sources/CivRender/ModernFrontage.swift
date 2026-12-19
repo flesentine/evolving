@@ -63,7 +63,8 @@ enum ModernFrontage: String, CaseIterable {
     }
 
     static func place(in geometry: inout CityBuilder.Geometry, scene: WorldScene,
-                      site: inout BronzeLayout.Site, clearance: inout FieldSurface.Mask) {
+                      site: inout BronzeLayout.Site, clearance: inout FieldSurface.Mask,
+                      layout: inout ModernNeighbourhood.Layout) {
         // Keep each fallback plot occupied until its turn. Exclude only its own
         // original rectangle so a failed fit never costs a neighbour its house.
         var originals = FieldSurface.Mask()
@@ -94,7 +95,7 @@ enum ModernFrontage: String, CaseIterable {
             // infill to one site per town, with residential fallback.
             let commercial = lot.plot.district == .commercial
             var form = lot.choice(from: Self.homes)
-            var fit = commercial ? nil : form.fit(lot, original: original, site: site,
+            var fit = commercial ? nil : form.fit(lot, original: original, scene: scene, site: site,
                 streets: streets, originals: originals, excluding: own)
             let mixed = lot.plot.frontageRank <= 1 && !shopTowns.contains(lot.town)
                 && (fit == nil || lot.plot.frontageRank == 0)
@@ -102,7 +103,7 @@ enum ModernFrontage: String, CaseIterable {
                 let preferred = lot.choice(from: Self.shops)
                 let least = Self.shops.map { shopCounts[$0, default: 0] }.min()!
                 if let shop = ([preferred] + Self.shops).first(where: { shopCounts[$0, default: 0] == least }),
-                   let shopFit = shop.fit(lot, original: original, site: site,
+                   let shopFit = shop.fit(lot, original: original, scene: scene, site: site,
                        streets: streets, originals: originals, excluding: own) {
                     form = shop
                     fit = shopFit
@@ -117,7 +118,8 @@ enum ModernFrontage: String, CaseIterable {
             var house = original
             house.model = model
             geometry.buildings[form.path, default: []].append(house)
-            for area in [outline] + thresholds {
+            layout.links += thresholds
+            for area in [outline] + thresholds.map(\.patch.outline) {
                 site.solid.insertFootprint(area)
                 clearance.insertFootprint(area)
             }
@@ -135,11 +137,11 @@ enum ModernFrontage: String, CaseIterable {
             // A residential site can still take flats if it lacks office access.
             var form = preferred
             var fit = preferred == .office && offices.contains(lot.town) ? nil :
-                preferred.fit(lot, original: original, site: site, streets: streets,
+                preferred.fit(lot, original: original, scene: scene, site: site, streets: streets,
                               originals: originals, excluding: own)
             if fit == nil && preferred == .office && lot.plot.district == .residential {
                 form = .balconyFlats
-                fit = form.fit(lot, original: original, site: site, streets: streets,
+                fit = form.fit(lot, original: original, scene: scene, site: site, streets: streets,
                                originals: originals, excluding: own)
             }
             guard let (model, outline, doors) = fit else {
@@ -151,7 +153,8 @@ enum ModernFrontage: String, CaseIterable {
             var block = original
             block.model = model
             geometry.buildings[form.path, default: []].append(block)
-            for area in [outline] + doors {
+            layout.links += doors
+            for area in [outline] + doors.map(\.patch.outline) {
                 site.solid.insertFootprint(area)
                 clearance.insertFootprint(area)
             }
@@ -167,9 +170,9 @@ enum ModernFrontage: String, CaseIterable {
         }
     }
 
-    private func fit(_ lot: Lot, original: InstanceData, site: BronzeLayout.Site,
+    private func fit(_ lot: Lot, original: InstanceData, scene: WorldScene, site: BronzeLayout.Site,
                      streets: FieldSurface.Mask, originals: FieldSurface.Mask,
-                     excluding own: Range<Int>) -> (simd_float4x4, [SIMD2<Float>], [[SIMD2<Float>]])? {
+                     excluding own: Range<Int>) -> (simd_float4x4, [SIMD2<Float>], [ModernNeighbourhood.Link])? {
         let bounds = RiverPlacement.authoredBounds(path)
         guard bounds.count == 4 else { return nil }
         let dimensions = bounds[2] - bounds[0]
@@ -231,7 +234,9 @@ enum ModernFrontage: String, CaseIterable {
                     guard Self.facesRoad(lip, front, streets: streets, roads: site.roads) else { continue }
                 }
                 model.columns.3.y = high
-                return (model, outline, thresholds)
+                guard let links = ModernNeighbourhood.connect(thresholds, form: self, scene: scene,
+                    site: site, streets: streets, originals: originals, own: own) else { continue }
+                return (model, outline, links)
             }
         }
         return nil

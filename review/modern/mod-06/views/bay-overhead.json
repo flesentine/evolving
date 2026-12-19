@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.01679726972,
+    0.057752216999999995,
+    -0.10352239904
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-06 seed 7, bay-overhead",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.015653713,
+    0.027752217,
+    -0.10735545
+  ],
+  "width": 1440,
+  "year": 7410
+}

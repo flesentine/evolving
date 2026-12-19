@@ -169,6 +169,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var medievalAccess: [MedievalPublicSpace.Access] = []
     private(set) var renaissanceReferenceStage: MedievalReference.Stage?
     private(set) var industrialReferenceStage: MedievalReference.Stage?
+    private(set) var modernLayout = ModernNeighbourhood.Layout()
     private(set) var industrialAccess: [IndustrialAccess.Link] = []
     private(set) var industrialMillAccess: IndustrialAccess.Link?
     private(set) var industrialRail: IndustrialRail.Plan? {
@@ -917,15 +918,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         let streetStyle = Renderer.roadStyle(for: simulation.era)
         let industrialReviewMill = IndustrialReference.enabled && simulation.seed == 1 && simulation.year == 6210
             ? industrialRenaissanceLandmark?.mill : nil
-        var referenceStreets = industrialReviewMill.map {
+        let referenceStreets = industrialReviewMill.map {
             IndustrialReference.streetIndices(geometry.streetLines, near: ($0.building[0] + $0.building[2]) * 0.5)
         } ?? []
-        // Legacy Modern ribbons are raised above grade. Drape only the
-        // reference district so the shop pavement can meet the street.
-        if ModernReference.applies(seed: simulation.seed, year: simulation.year),
-           let town = livingSettlements.first(where: { $0.name == "Coranwick" }) {
-            referenceStreets = IndustrialReference.streetIndices(geometry.streetLines, near: SIMD2(town.x, town.z))
-        }
         let industrialStreets = simulation.era == .industrial && industrialReviewMill == nil
         do {
             var clearance = classicalHomeClearance
@@ -934,7 +929,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                                      color: streetStyle.color * 0.58,
                                      surface: RoadSurface.forStreet(simulation.era), clearance: clearance,
                                      draped: classical || simulation.era == .medieval
-                                         || simulation.era == .renaissance || industrialStreets,
+                                         || simulation.era == .renaissance || industrialStreets || simulation.era == .modern,
                                      drapedLineIndices: referenceStreets)
         } catch {
             NSLog("Evolving: street mesh failed — \(error)")
@@ -1316,6 +1311,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 civicPaving.append(wharf.paving)
             }
         }
+        modernLayout = ModernNeighbourhood.Layout()
         modernReferenceStage = nil
         modernIndustrial = nil
         if simulation.era == .modern, let boundary = industrialBoundary {
@@ -1356,7 +1352,16 @@ final class Renderer: NSObject, MTKViewDelegate {
             reserveRoadFurniture(in: &site)
             site.solid.insert(classicalHomeClearance)
             if let retained = modernIndustrial { site.solid.insertFootprint(retained.walk.outline) }
-            ModernFrontage.place(in: &geometry, scene: scene, site: &site, clearance: &classicalHomeClearance)
+            ModernFrontage.place(in: &geometry, scene: scene, site: &site, clearance: &classicalHomeClearance,
+                                 layout: &modernLayout)
+            for link in modernLayout.links { civicPaving.append(link.paving) }
+            var occupied = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads, treeOrigins: [])
+            ClassicalPaving.reserve(geometry, in: &occupied)
+            do { try scene.clipIndustrialStreets(around: occupied.solid) }
+            catch { NSLog("Evolving: Modern street clearance failed — \(error)") }
+            site.solid.insert(occupied.solid)
+            ModernNeighbourhood.roadside(&geometry, scene: scene, site: &site, layout: &modernLayout,
+                                         clearance: &classicalHomeClearance, paving: &civicPaving)
         }
         do { try scene.rebuildClassicalPaving(civicPaving) }
         catch { NSLog("Evolving: Classical paving failed — \(error)") }
