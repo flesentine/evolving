@@ -154,6 +154,24 @@ enum ModernStreet {
                 }
             }
         }
+        // The same clear, dry verge is required on town approaches. Keep
+        // columns off raised decks and use the town standard at both ends.
+        for road in scene.motorRoads {
+            var next: Float = 6 // metres
+            for row in road.rows {
+                let at = row.distance * m
+                guard at >= next, !road.decks.contains(where: { $0.contains(at) }) else { continue }
+                for sign: Float in [-1, 1] {
+                    let before = layout.lamps.count
+                    let out = row.side * sign
+                    light(row.centre + out * ((road.halfWidth + 1.25) / m), inward: -out)
+                    if layout.lamps.count > before {
+                        next = at + 18
+                        break
+                    }
+                }
+            }
+        }
         return layout
     }
 

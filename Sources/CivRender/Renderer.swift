@@ -393,6 +393,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var submittedHearthPuffCount = 0
     private var industrialPuffRange = 0..<0
     private var submittedBathPuffCount = 0
+    private(set) var modernTraffic = ModernTraffic()
     private var carPaths: [CarPath] = []
     private var boatPaths: [BoatPath] = []
     private var railPoints: [SIMD2<Float>] = []
@@ -782,9 +783,11 @@ final class Renderer: NSObject, MTKViewDelegate {
                 || simulation.era == .renaissance) ? segments : []
             let style = Renderer.roadStyle(for: simulation.era)
             do {
+                // Modern inter-town ribbons are at most 4.68 m wide. Only
+                // avenues of 5 m or more receive inlaid paint in ModernStreet.
                 try scene.rebuildRoads(segments, color: style.color,
                                    bridgeColor: style.bridge,
-                                   marking: style.marking, width: style.width,
+                                   marking: simulation.era == .modern ? nil : style.marking, width: style.width,
                                    surface: RoadSurface.forRoad(simulation.era),
                                    bridge: BridgeStyle.forEra(simulation.era))
             } catch {
@@ -1366,8 +1369,16 @@ final class Renderer: NSObject, MTKViewDelegate {
                                          clearance: &classicalHomeClearance, paving: &civicPaving)
             modernStreet = ModernStreet.plan(&geometry, scene: scene, site: &site,
                                               clearance: &classicalHomeClearance, paving: civicPaving)
+            reserveRoadFurniture(in: &occupied)
             do { try scene.cutStreets(around: modernStreet.markings, inlay: ModernStreet.paint) }
             catch { NSLog("Evolving: Modern street markings failed — \(error)") }
+            for lamp in modernStreet.lamps {
+                occupied.solid.insertFootprint(ModernStreet.rectangle(lamp.base, along: SIMD2(1, 0), length: 0.58, width: 0.58))
+            }
+            for bay in modernLayout.bays { occupied.solid.insertFootprint(bay.outline) }
+            modernTraffic = ModernTraffic.plan(roads: scene.motorRoads, mesh: scene.roadMesh,
+                streets: geometry.streetLines, streetMesh: scene.streetMesh,
+                seed: simulation.seed, obstacles: occupied.solid)
         }
         do { try scene.rebuildClassicalPaving(civicPaving) }
         catch { NSLog("Evolving: Classical paving failed — \(error)") }
@@ -2330,7 +2341,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     /// on. At night they turn the road graph into a web of light; by day they
     /// are barely-visible posts.
     private func rebuildLamps(_ segments: [RoadBuilder.Segment], era: Era) {
-        guard era.rawValue >= Era.industrial.rawValue else {
+        // Modern approach lamps are fitted after buildings and footways.
+        guard era.rawValue >= Era.industrial.rawValue, era != .modern else {
             lampBatch.update([], device: context.device)
             return
         }
@@ -2385,7 +2397,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         carPaths.removeAll(keepingCapacity: true)
         boatPaths.removeAll(keepingCapacity: true)
 
-        if era.rawValue >= Era.modern.rawValue {
+        modernTraffic = ModernTraffic()
+        if era.rawValue > Era.modern.rawValue || ModernReference.applies(seed: reviewSeed, year: reviewYear) {
             var candidates: [(SIMD2<Float>, SIMD2<Float>, Float, RoadBridge.DrivePath?)] = []
             for (segmentID, segment) in segments.enumerated() {
                 guard segment.points.count >= 2,
@@ -2460,6 +2473,56 @@ final class Renderer: NSObject, MTKViewDelegate {
                                           phase: Float(i) * 0.785))
             }
         }
+    }
+
+    private func updateModernMotors(time: Float) {
+        let vehicles = modernTraffic.sample(time: time)
+        var motors: [ModernVehicle: [InstanceData]] = [:]
+        var lights: [InstanceData] = []
+        modernSpray.removeAll(keepingCapacity: true)
+        for (kind, pose) in vehicles {
+            let model = pose.model
+            motors[kind, default: []].append(InstanceData(model: model, color: SIMD4(1, 1, 1, 0),
+                                                         material: SIMD4(9, 0, 0, 0)))
+            // Local dimensions in metres, matching the authored lamp housings.
+            let front: Float = kind == .estate ? 2.29 : (kind == .lorry ? 2.56 : 2.09)
+            for sign: Float in [-1, 1] {
+                let lamp = model * translation(SIMD3(sign * (kind == .lorry ? 0.745 : 0.65), 0.675, front))
+                    * scaleMatrix(SIMD3(0.25, 0.16, 0.048))
+                lights.append(InstanceData(model: lamp, color: SIMD4(1, 0.91, 0.74, 2)))
+                if weatherIntensity > 0.14 {
+                    let mist = model * translation(SIMD3(sign * kind.axles.x, 0.23, -kind.axles.y - 0.45))
+                        * scaleMatrix(SIMD3(0.42, 0.3, 0.72))
+                    modernSpray.append(InstanceData(model: mist, color: SIMD4(0.74, 0.77, 0.8, weatherIntensity * 0.15)))
+                }
+            }
+        }
+        motorLights.update(lights, device: context.device)
+        for (kind, batch) in motorBatches {
+            batch.update(motors[kind, default: []], device: context.device)
+        }
+        // A reserved approach clears its signals. Derive the colour from
+        // this frame alone so scrubbing never depends on a previous queue.
+        var signals = signalTemplate
+        for i in stride(from: 0, to: signals.count, by: 3) {
+            let pole = NeolithicPeople.xz(signals[i].model.columns.3)
+            var slot = 0
+            for (_, pose) in vehicles {
+                let delta = (pole - SIMD2(pose.centre.x, pose.centre.z)) * RiverGraph.metresPerUnit
+                guard simd_length_squared(delta) < 12 * 12 else { continue }
+                let forward = simd_normalize(NeolithicPeople.xz(pose.model.columns.2))
+                guard abs(simd_dot(delta, SIMD2(forward.y, -forward.x))) < 4 else { continue }
+                let ahead = simd_dot(delta, forward)
+                if ahead >= -3 { slot = 2; break }
+                if ahead > -6 { slot = 1 }
+            }
+            for k in 0..<3 {
+                signals[i + k].material = .zero
+                if k != slot { signals[i + k].color *= 0.14 }
+                signals[i + k].color.w = k == slot ? 2 : 0
+            }
+        }
+        trafficLightBatch.update(signals, device: context.device)
     }
 
     private func updateTraffic(time: Float, camera: Camera, sunElevation: Float) {
@@ -2561,8 +2624,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         carBatch.update(cars, device: context.device)
         cartBatch.update(carts, device: context.device)
+        if era == .modern { spray += modernSpray }
         sprayBatch.update(spray, device: context.device)
-        updateSignalQueues(carPositions)
+        if era != .modern { updateSignalQueues(carPositions) }
 
         var hulls: [InstanceData] = []
         var sails: [InstanceData] = []
@@ -3236,6 +3300,20 @@ final class Renderer: NSObject, MTKViewDelegate {
         return readInstances(batch)
     }
 
+    private lazy var motorLights = InstanceBatch(mesh: scene.cubeMesh, device: context.device)
+    private var modernSpray: [InstanceData] = []
+
+    private lazy var motorBatches: [(ModernVehicle, InstanceBatch)] = ModernTraffic.fleet.compactMap { kind in
+        guard let mesh = scene.buildingMeshes.first(where: { $0.path == kind.path })?.mesh else { return nil }
+        return (kind, InstanceBatch(mesh: mesh, device: context.device, capacity: 64))
+    }
+
+    func submittedMotors(_ kind: ModernVehicle) -> [InstanceData] {
+        guard Era.at(reviewYear) == .modern, buildingAtlas != nil,
+              let batch = motorBatches.first(where: { $0.0 == kind })?.1 else { return [] }
+        return readInstances(batch)
+    }
+
     private lazy var freightBatches: [(IndustrialTrain.Part, InstanceBatch)] =
         IndustrialTrain.Part.allCases.compactMap { part in
             guard let asset = try? CivMesh.load(named: part.path + ".civmesh"),
@@ -3899,6 +3977,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
             draw(batch.mesh, with: encoder, instances: batch.count)
         }
+        if Era.at(reviewYear) == .modern {
+            for (_, batch) in motorBatches where batch.count > 0 {
+                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                draw(batch.mesh, with: encoder, instances: batch.count)
+            }
+        }
         for entry in buildingBatches where entry.batch.count > 0
             && nearbyBuildings.contains(entry.path) {
             encoder.setVertexBuffer(entry.batch.buffer, offset: 0, index: 2)
@@ -3987,6 +4071,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         scenePass.depthAttachment.clearDepth = 1.0
 
         switch Era.at(reviewYear) {
+        case .modern:
+            updateModernMotors(time: time)
         case .industrial:
             if let cart = industrialCart {
                 let team = IndustrialCart.sample(cart, time: time, scene: scene)
@@ -4393,6 +4479,10 @@ final class Renderer: NSObject, MTKViewDelegate {
             draw(townSignBatch.mesh, with: encoder, instances: townSignBatch.count)
         }
 
+        if Era.at(reviewYear) == .modern && motorLights.count > 0 {
+            encoder.setVertexBuffer(motorLights.buffer, offset: 0, index: 2)
+            draw(motorLights.mesh, with: encoder, instances: motorLights.count)
+        }
         for batch in [boxBatch, gableBatch, archBatch, roadPropBatch, roadPropGableBatch, catEyeBatch, crestBatch, emblemBatch, trafficLightBatch, treeBatch, broadleafBatch, coneBatch, lampBatch, carBatch, cartBatch, boatHullBatch, boatSailBatch, trainBatch, birdBatch, personBatch, personHeadBatch, personHeadBrimBatch, personLegBatch, personArmBatch, carryBatch, animalBatch] where batch.count > 0 {
             encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
             draw(batch.mesh, with: encoder, instances: batch.count)
@@ -4410,6 +4500,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setFragmentTexture(buildingRoughness, index: 5)
             if freight != nil {
                 for (_, batch) in freightBatches where batch.count > 0 {
+                    encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                    draw(batch.mesh, with: encoder, instances: batch.count)
+                }
+            }
+            if Era.at(reviewYear) == .modern {
+                for (_, batch) in motorBatches where batch.count > 0 {
                     encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                     draw(batch.mesh, with: encoder, instances: batch.count)
                 }

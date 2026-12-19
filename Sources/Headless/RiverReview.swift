@@ -211,6 +211,9 @@ enum RiverReview {
             if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_IND07_CHECK"] == "1" {
                 try IndustrialTrainCheck.run(renderer, time: record.animationTime)
             }
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD09_CHECK"] == "1" {
+                try ModernTrafficCheck.run(renderer, time: record.animationTime)
+            }
             try verifyCapture(record, renderer: renderer)
             print("wrote \(output.path)")
         }
