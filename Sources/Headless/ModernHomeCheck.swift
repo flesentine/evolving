@@ -3,8 +3,8 @@ import simd
 enum ModernHomeCheck {
     private static let metres = RiverGraph.metresPerUnit
 
-    static func run(_ renderer: Renderer, near focus: SIMD2<Float>, shops: Bool = false) throws {
-        let ticket = shops ? "MOD-04" : "MOD-03"
+    static func run(_ renderer: Renderer, near focus: SIMD2<Float>, shops: Bool = false, blocks: Bool = false) throws {
+        let ticket = blocks ? "MOD-05" : shops ? "MOD-04" : "MOD-03"
         let scene = renderer.scene
         let surfaces = [FieldSurface.Mask(mesh: scene.streetMesh), scene.activityRoads, scene.riverBankFootprint,
                         FieldSurface.Mask(mesh: scene.railMesh), FieldSurface.Mask(mesh: scene.fieldMesh),
@@ -13,7 +13,8 @@ enum ModernHomeCheck {
         let footprints = submitted.map {
             RiverPlacement.transformed(RiverPlacement.authoredBounds($0.path), by: $0.instance.model)
         }
-        for form in shops ? ModernFrontage.shops : ModernFrontage.homes {
+        let forms = blocks ? ModernFrontage.blocks : shops ? ModernFrontage.shops : ModernFrontage.homes
+        for form in forms {
             let homes = submitted.indices.filter { submitted[$0].path == form.path }
             guard !homes.isEmpty,
                   let mesh = scene.buildingMeshes.first(where: { $0.path == form.path })?.mesh,
@@ -35,6 +36,9 @@ enum ModernHomeCheck {
             let eaves: Float
             let half: Float
             switch form {
+            case .walkup: (eaves, half) = (9, 4.2)
+            case .balconyFlats: (eaves, half) = (15, 4.2)
+            case .office: (eaves, half) = (21, 4.2)
             case .terrace: (eaves, half) = (5.3, 4.65)
             case .semi: (eaves, half) = (5.2, 4.2)
             case .bungalow: (eaves, half) = (2.8, 3.3)
@@ -45,20 +49,25 @@ enum ModernHomeCheck {
             for offset in stride(from: 0, to: mesh.indexCount, by: 3) {
                 let triangle = [indices[offset], indices[offset + 1], indices[offset + 2]]
                 let heights = triangle.map { vertices[Int($0)].position.y }
-                // Sloped faces only. The flat ceiling cannot stand in for missing roof tiles.
+                // Flat blocks have a 24 cm roof slab. Count its top, never the ceiling.
+                if form == .office || form == .balconyFlats {
+                    if heights.allSatisfy({ abs($0 - eaves - 0.24) < 0.001 }) { roofIndices += triangle }
+                    continue
+                }
                 if let low = heights.min(), let high = heights.max(), low >= eaves - 0.001, high > low + 1 {
                     roofIndices += triangle
                 }
             }
             let roof = FieldSurface.Mask(vertices: roofVertices, indices: roofIndices)
-            let interior = [SIMD2(-half, -2.6), SIMD2(half, -2.6), SIMD2(half, 2.6), SIMD2(-half, 2.6)]
+            let depth: Float = blocks ? 3 : 2.6
+            let interior = [SIMD2(-half, -depth), SIMD2(half, -depth), SIMD2(half, depth), SIMD2(-half, depth)]
                 .map { $0 / metres }
             guard roof.coversFootprint(interior) else {
                 throw SnapshotError.write("\(ticket) incomplete roof for \(form.rawValue)")
             }
-            if shops {
+            if shops || blocks {
                 // Local metres. Test the level pavement and the walkable volume
-                // above it using triangles from the submitted shop mesh.
+                // above it using triangles from the submitted building mesh.
                 var slab: [UInt32] = []
                 var obstacles: [UInt32] = []
                 for offset in stride(from: 0, to: mesh.indexCount, by: 3) {
@@ -70,10 +79,12 @@ enum ModernHomeCheck {
                 let paving = FieldSurface.Mask(vertices: roofVertices, indices: slab)
                 let blocked = FieldSurface.Mask(vertices: roofVertices, indices: obstacles)
                 for x in form.doors {
-                    let lane = [SIMD2(x - 0.55, 2.77), SIMD2(x + 0.55, 2.77),
-                                SIMD2(x + 0.55, 4.39), SIMD2(x - 0.55, 4.39)].map { $0 / metres }
+                    let start: Float = blocks ? 3.18 : 2.77
+                    let end: Float = blocks ? 4.29 : 4.39
+                    let lane = [SIMD2(x - 0.55, start), SIMD2(x + 0.55, start),
+                                SIMD2(x + 0.55, end), SIMD2(x - 0.55, end)].map { $0 / metres }
                     guard paving.coversFootprint(lane), !blocked.intersectsFootprint(lane) else {
-                        throw SnapshotError.write("MOD-04 missing or obstructed pavement at \(form.rawValue) \(x)")
+                        throw SnapshotError.write("\(ticket) missing or obstructed pavement at \(form.rawValue) \(x)")
                     }
                 }
             }
@@ -83,6 +94,13 @@ enum ModernHomeCheck {
                 let bottom = (model * SIMD4(0, base, 0, 1)).y
                 let ground = scene.renderedTerrainHeight(at:)
                 let thresholds = form.entranceClearance(bounds: bounds, model: model)
+                if form == .office {
+                    let lip = (outline[2] + outline[3]) * 0.5
+                    let front = simd_normalize(NeolithicPeople.xz(model.columns.2))
+                    guard ModernFrontage.facesRoad(lip, front, streets: surfaces[0], roads: scene.activityRoads) else {
+                        throw SnapshotError.write("MOD-05 office faces away from road")
+                    }
+                }
                 for gate in thresholds {
                     guard BronzeHome.foundationSamples(gate).allSatisfy({
                         abs(ground($0) - model.columns.3.y) <= 0.18 / metres

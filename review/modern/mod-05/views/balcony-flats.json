@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.09078663712,
+    0.030449387,
+    0.238924401808
+  ],
+  "fov": 54,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-05 seed 7, balcony-flats",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.084184304,
+    0.025329387000000002,
+    0.26166537
+  ],
+  "width": 1440,
+  "year": 7410
+}

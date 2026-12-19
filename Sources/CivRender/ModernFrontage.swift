@@ -6,6 +6,10 @@ enum ModernFrontage: String, CaseIterable {
     case booksNews = "books-news"
     case chemistBarber = "chemist-barber"
 
+    case walkup, office
+    case balconyFlats = "balcony-flats"
+
+    static let blocks: [Self] = [.walkup, .balconyFlats, .office]
     static let homes: [Self] = [.terrace, .semi, .bungalow, .detached]
     static let shops: [Self] = [.bakeryCafe, .booksNews, .chemistBarber]
 
@@ -17,6 +21,16 @@ enum ModernFrontage: String, CaseIterable {
         let cell: Float
         let seed: UInt64
         let town: Int32
+        let population: Float
+
+        // Restrict taller buildings to busier streets and larger settlements.
+        var block: ModernFrontage? {
+            guard population >= 500, plot.frontageRank <= 1 else { return nil }
+            if population >= 5_000 && plot.ring <= 4 { return .office }
+            guard plot.district == .residential else { return nil }
+            if population >= 2_000 && plot.ring <= 4 { return .balconyFlats }
+            return .walkup
+        }
 
         func choice(from options: [ModernFrontage]) -> ModernFrontage {
             let x = UInt64(truncatingIfNeeded: plot.cellIndex.x) & 0xffff_ffff
@@ -32,7 +46,7 @@ enum ModernFrontage: String, CaseIterable {
         switch self {
         case .terrace: return [-3.9, -0.8, 2.3]
         case .semi: return [-3.39, 3.39]
-        case .bungalow: return [0]
+        case .bungalow, .walkup, .balconyFlats, .office: return [0]
         case .detached: return [0.33]
         case .bakeryCafe, .booksNews, .chemistBarber: return [-3, 3]
         }
@@ -53,7 +67,9 @@ enum ModernFrontage: String, CaseIterable {
         // Keep each fallback plot occupied until its turn. Exclude only its own
         // original rectangle so a failed fit never costs a neighbour its house.
         var originals = FieldSurface.Mask()
-        var lots: [(String, Lot, InstanceData, Range<Int>)] = []
+        typealias Entry = (String, Lot, InstanceData, Range<Int>)
+        var lots: [Entry] = []
+        var remaining: [Entry] = []
         for path in geometry.modernPlots.keys.sorted() {
             guard let plots = geometry.modernPlots[path], let entries = geometry.buildings[path] else { continue }
             let bounds = RiverPlacement.authoredBounds(path)
@@ -95,7 +111,7 @@ enum ModernFrontage: String, CaseIterable {
                 }
             }
             guard let (model, outline, thresholds) = fit else {
-                geometry.buildings[path, default: []].append(original)
+                remaining.append((path, lot, original, own))
                 continue
             }
             var house = original
@@ -105,6 +121,49 @@ enum ModernFrontage: String, CaseIterable {
                 site.solid.insertFootprint(area)
                 clearance.insertFootprint(area)
             }
+        }
+
+        // Honour existing home and shop reservations first. Only replace a
+        // fallback building when its entire block and landing fit.
+        var counts: [Int32: Int] = [:]
+        var offices = Set<Int32>()
+        for (path, lot, original, own) in remaining {
+            guard let preferred = lot.block, counts[lot.town, default: 0] < 3 else {
+                geometry.buildings[path, default: []].append(original)
+                continue
+            }
+            // A residential site can still take flats if it lacks office access.
+            var form = preferred
+            var fit = preferred == .office && offices.contains(lot.town) ? nil :
+                preferred.fit(lot, original: original, site: site, streets: streets,
+                              originals: originals, excluding: own)
+            if fit == nil && preferred == .office && lot.plot.district == .residential {
+                form = .balconyFlats
+                fit = form.fit(lot, original: original, site: site, streets: streets,
+                               originals: originals, excluding: own)
+            }
+            guard let (model, outline, doors) = fit else {
+                geometry.buildings[path, default: []].append(original)
+                continue
+            }
+            counts[lot.town, default: 0] += 1
+            if form == .office { offices.insert(lot.town) }
+            var block = original
+            block.model = model
+            geometry.buildings[form.path, default: []].append(block)
+            for area in [outline] + doors {
+                site.solid.insertFootprint(area)
+                clearance.insertFootprint(area)
+            }
+        }
+    }
+
+    // Require a submitted carriageway within six metres ahead of the lobby.
+    static func facesRoad(_ lip: SIMD2<Float>, _ front: SIMD2<Float>,
+                          streets: FieldSurface.Mask, roads: FieldSurface.Mask) -> Bool {
+        (1...12).contains { step in
+            let p = lip + front * (Float(step) * 0.5 / metres)
+            return streets.covers(p) || roads.covers(p)
         }
     }
 
@@ -127,8 +186,8 @@ enum ModernFrontage: String, CaseIterable {
             (plot.center + (across + forward) * half, -forward),
             (plot.center - (across - forward) * half, -forward),
         ]
-        if Self.shops.contains(self) {
-            // Corner shops can face either street. Try both sides of the block
+        if Self.shops.contains(self) || Self.blocks.contains(self) {
+            // Corner buildings can face either street. Try both sides of the block
             // before declining a tight site, without reducing any clearance.
             for side in [forward, -forward, across, -across] {
                 let tangent = SIMD2(side.y, -side.x)
@@ -167,6 +226,10 @@ enum ModernFrontage: String, CaseIterable {
                             site.dry($0) && abs(high - site.ground($0)) <= 0.18 / Self.metres
                         }
                 }) else { continue }
+                if self == .office {
+                    let lip = origin + front * (bounds[2].y * scale)
+                    guard Self.facesRoad(lip, front, streets: streets, roads: site.roads) else { continue }
+                }
                 model.columns.3.y = high
                 return (model, outline, thresholds)
             }

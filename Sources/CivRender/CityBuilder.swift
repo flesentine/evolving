@@ -592,7 +592,7 @@ enum CityBuilder {
                 }
                 if era == .modern, slot.podium == 0, slot.district == .residential || slot.district == .commercial {
                     geometry.modernPlots[asset.path, default: [:]][original.columns.3] =
-                        ModernFrontage.Lot(plot: slot, cell: cell, seed: seed, town: s.id)
+                        ModernFrontage.Lot(plot: slot, cell: cell, seed: seed, town: s.id, population: population)
                 }
                 if era == .industrial, slot.podium == 0, IndustrialHome.form(for: slot) != nil {
                     geometry.industrialPlots[asset.path, default: [:]][original.columns.3] =
