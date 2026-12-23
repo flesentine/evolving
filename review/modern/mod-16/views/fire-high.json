@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    -0.060098880507956504,
+    0.054034598,
+    0.2210241617709235
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-16 fire-high, seed 9, year 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 9,
+  "snow": false,
+  "target": [
+    -0.049819886916660866,
+    0.020034598,
+    0.22043910557695304
+  ],
+  "width": 1440,
+  "year": 7800
+}

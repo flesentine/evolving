@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    0.26790267,
+    0.03979028,
+    -0.06546658
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-19 field, seed 9, year 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 9,
+  "snow": false,
+  "target": [
+    0.24690267,
+    0.01579028,
+    -0.09546658
+  ],
+  "width": 1440,
+  "year": 7800
+}

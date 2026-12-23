@@ -1,3 +1,4 @@
+import Foundation
 import simd
 
 enum ModernTrafficCheck {
@@ -18,6 +19,32 @@ enum ModernTrafficCheck {
                   zip(drawn, planned).allSatisfy({ $0.model == $1.1.model }) else {
                 throw SnapshotError.write("MOD-09 submitted \(kind) differs from replay")
             }
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_MOD10_CHECK"] == "1" {
+            let submitted = renderer.submittedStops()
+            let replay = traffic.furniture(time: time)
+            guard !traffic.stops.isEmpty, submitted.count == replay.count,
+                  zip(submitted, replay).allSatisfy({ $0.model == $1.model && $0.color == $1.color }) else {
+                throw SnapshotError.write("MOD-10 missing stops or replay mismatch")
+            }
+            for stop in traffic.stops {
+                let lane = traffic.lanes[stop.lane], i = stop.arrival
+                let pose = lane.poses[i], end = i + ModernTraffic.dwell
+                let pavement = renderer.modernLayout.pavement.mask
+                let door = pose.model * SIMD4<Float>(-1,0,0,1)
+                guard let trip = traffic.trips.first(where: { $0.lane == stop.lane }),
+                      lane.kind == .minibus, lane.poses[i...end].allSatisfy({ $0.model == pose.model }),
+                      lane.poses[i-1].centre != pose.centre, lane.poses[end+1].centre != pose.centre,
+                      simd_distance(SIMD2(door.x,door.z), SIMD2(stop.passenger.x,stop.passenger.z)) * metres < 1.1,
+                      [stop.passenger, stop.pole].allSatisfy({ pavement.height(at: SIMD2($0.x,$0.z)) == $0.y }) else {
+                    throw SnapshotError.write("MOD-10 invalid boarding or dwell on lane \(stop.lane)")
+                }
+                let t = Float((trip.departure + i) % traffic.period) / ModernTraffic.ticksPerSecond
+                let f = pose.model.columns.2 * metres, p = pose.centre
+                print("camera bus", stop.lane, t, p.x,p.y,p.z,f.x,f.z)
+            }
+            print("MOD-10 stops", traffic.stops.count, "services", Set(traffic.stops.map(\.lane)).count,
+                  "instances", submitted.count)
         }
         let gap = try separation(traffic)
         let town = FieldSurface.Mask(mesh: scene.streetMesh)

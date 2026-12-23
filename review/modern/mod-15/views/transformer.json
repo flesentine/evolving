@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    0.18186886523047774,
+    0.023167511999999998,
+    0.1731641379893415
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-15 transformer, seed 9, year 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 9,
+  "snow": false,
+  "target": [
+    0.1927021,
+    0.022167512,
+    0.16364358
+  ],
+  "width": 1440,
+  "year": 7800
+}

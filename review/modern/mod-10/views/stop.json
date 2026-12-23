@@ -1,0 +1,24 @@
+{
+  "animationTime": 10.3,
+  "eye": [
+    -0.0869904795068,
+    0.026596085999999998,
+    0.2071905323036
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-10 stop, seed 7 at 7410",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.07899875,
+    0.022036086,
+    0.20840396
+  ],
+  "width": 1440,
+  "year": 7410
+}

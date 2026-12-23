@@ -211,8 +211,42 @@ enum RiverReview {
             if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_IND07_CHECK"] == "1" {
                 try IndustrialTrainCheck.run(renderer, time: record.animationTime)
             }
-            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD09_CHECK"] == "1" {
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD09_CHECK"] == "1"
+                || ProcessInfo.processInfo.environment["EVOLVING_MOD10_CHECK"] == "1" {
                 try ModernTrafficCheck.run(renderer, time: record.animationTime)
+            }
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD12_CHECK"] == "1" {
+                try ModernPortCheck.run(renderer, time: record.animationTime)
+            } else if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD12_EXPECT_EMPTY"] == "1" {
+                try ModernPortCheck.checkOmitted(renderer)
+            }
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD11_CHECK"] == "1" {
+                try ModernRailCheck.run(renderer, time: record.animationTime)
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD20_CHECK"] {
+                try ModernStreetCheck.lights(renderer, empty: check == "empty")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD19_CHECK"] {
+                try ModernFarmCheck.run(renderer,time:record.animationTime,empty:check == "empty")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD18_CHECK"] {
+                try ModernLeisureCheck.run(renderer,time:record.animationTime,empty:check == "empty")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD17_CHECK"] {
+                try ModernPeopleCheck.run(renderer, time: record.animationTime, empty: check == "empty")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD16_CHECK"] {
+                try ModernServicesCheck.run(renderer, mode: check)
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD15_CHECK"] {
+                try ModernPowerCheck.run(renderer, expectEmpty: check == "empty")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD14_CHECK"] {
+                try ModernFactoryCheck.run(renderer, time: record.animationTime, expectEmpty: check == "empty")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD13_CHECK"],
+               check == "1" || check == "empty" {
+                try ModernAirportCheck.run(renderer, time: record.animationTime, expectEmpty: check == "empty")
             }
             try verifyCapture(record, renderer: renderer)
             print("wrote \(output.path)")

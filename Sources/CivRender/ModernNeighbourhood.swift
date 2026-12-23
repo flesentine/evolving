@@ -12,11 +12,13 @@ enum ModernNeighbourhood {
         let width: Float
         let patch: Patch
         let paving: ClassicalPaving.MeshData
+        let shop: Bool
     }
 
     struct Layout {
         var links: [Link] = []
         var pavement = ClassicalPaving.MeshData()
+        var benches: [simd_float4x4] = []
         var parks: [Patch] = []
         var bays: [Patch] = []
     }
@@ -55,7 +57,7 @@ enum ModernNeighbourhood {
                         else { break }
                         let paving = ClassicalPaving.drape([patch], scene: scene, streets: streets)
                         let link = Link(walk: .init(a: start, b: end), side: side, width: width,
-                                        patch: patch, paving: paving)
+                                        patch: patch, paving: paving, shop: ModernFrontage.shops.contains(form))
                         if connected(link, streets: streets, paving: paving.mask) {
                             result.append(link)
                             break search
@@ -150,6 +152,11 @@ enum ModernNeighbourhood {
                         }
                         let oak = SIMD3<Float>(0.45, 0.26, 0.12)
                         box(-1.57, 3.5, 0.48, SIMD3(0.52, 0.12, 1.72), oak)
+                        // Facing the park path, origin on the seat surface.
+                        let seat = geometry.boxes.last!.model.columns.3
+                        let point = SIMD3(seat.x,seat.y + 0.06/metres,seat.z)
+                        let frame = translation(point) * rotationY(atan2(along.x,along.y))
+                        layout.benches.append(frame * scaleMatrix(SIMD3(repeating:1/metres)))
                         box(-1.82, 3.5, 0.73, SIMD3(0.10, 0.52, 1.72), oak)
                         for z: Float in [2.9, 4.1] {
                             box(-1.57, z, 0.19, SIMD3(0.4, 0.58, 0.12), SIMD3(repeating: 0.17))

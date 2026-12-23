@@ -1,0 +1,24 @@
+{
+  "animationTime": 2.6,
+  "eye": [
+    0.22,
+    0.047,
+    -0.175
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-10 town, seed 5 at 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    0.211,
+    0.019,
+    -0.177
+  ],
+  "width": 1440,
+  "year": 7800
+}

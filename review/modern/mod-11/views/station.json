@@ -1,0 +1,24 @@
+{
+  "animationTime": 1,
+  "eye": [
+    0.08192136979720079,
+    0.038476643000000005,
+    -0.10125790072643572
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-11 station, seed 5 at 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    0.07791085296670597,
+    0.031976643,
+    -0.08333931387500354
+  ],
+  "width": 1440,
+  "year": 7800
+}

@@ -84,7 +84,11 @@ enum IndustrialTransitionCheck {
         // Only eligible ground-level residential and commercial entries may be replaced.
         let submittedDirect = direct.submittedBuildings()
         let expected = Dictionary(grouping: submittedDirect, by: \.path)
-        guard submittedDirect.count == baseline.buildings.values.reduce(1, { $0 + $1.count }) else {
+        // MOD-08 parks vehicles in the same imported mesh batches. Count
+        // structures separately, but compare every batch on replay below.
+        let vehicles = Set(ModernVehicle.allCases.map(\.path))
+        let structures = submittedDirect.filter { !vehicles.contains($0.path) }
+        guard structures.count == baseline.buildings.values.reduce(1, { $0 + $1.count }) else {
             throw SnapshotError.write("IND-13 building count changed beyond the retained landmark")
         }
         for (path, originals) in baseline.buildings {

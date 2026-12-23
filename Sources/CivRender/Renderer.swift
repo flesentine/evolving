@@ -73,7 +73,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         var shadow: SIMD4<Float>
         var closeLightViewProjection: simd_float4x4
         var closeShadow: SIMD4<Float>
-        var twilight: SIMD4<Float> // dawn, dusk, unused, unused
+        var twilight: SIMD4<Float> // dawn, dusk, Modern lamp grid side, liquid precipitation
     }
 
     /// Must stay byte-identical to `struct PostUniforms` in Shaders.metal.
@@ -169,6 +169,31 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var medievalAccess: [MedievalPublicSpace.Access] = []
     private(set) var renaissanceReferenceStage: MedievalReference.Stage?
     private(set) var industrialReferenceStage: MedievalReference.Stage?
+    // 7 m cells cover the 2 km island. The diagonal is shorter than the
+    // 13 m minimum post spacing less two 1.18 m outreach arms. A cell thus
+    // holds at most one bulb, and a 3x3 lookup covers the 7 m light radius.
+    static let lampGridSide = 288
+    static let lampCellMetres: Float = 7
+    private(set) var lampGrid: MTLBuffer?
+
+    private func rebuildLampGrid() {
+        let side = Self.lampGridSide
+        guard let grid = context.device.makeBuffer(length: side * side * MemoryLayout<SIMD4<Float>>.stride,
+                                                   options: .storageModeShared) else { return }
+        let cells = grid.contents().bindMemory(to: SIMD4<Float>.self, capacity: side * side)
+        cells.initialize(repeating: .zero, count: side * side)
+        for lamp in modernStreet.lamps {
+            guard let bulb = lamp.parts.first(where: { $0.color.w > 1.5 }) else { continue }
+            let p = bulb.model.columns.3
+            let metres = SIMD2(p.x, p.z) * RiverChannel.metresPerUnit
+            let x = Int(floor(metres.x / Self.lampCellMetres)) + side / 2
+            let z = Int(floor(metres.y / Self.lampCellMetres)) + side / 2
+            guard (0..<side).contains(x), (0..<side).contains(z) else { continue }
+            cells[z * side + x] = p
+        }
+        lampGrid = grid
+    }
+
     private(set) var modernStreet = ModernStreet.Layout()
     private(set) var modernLayout = ModernNeighbourhood.Layout()
     private(set) var industrialAccess: [IndustrialAccess.Link] = []
@@ -176,6 +201,13 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var industrialRail: IndustrialRail.Plan? {
         didSet { freight = industrialRail.flatMap { IndustrialTrain($0.rows) } }
     }
+    private(set) var runwayShoulders: Mesh?
+    private(set) var services: [ModernServices] = []
+    private(set) var powerLine: ModernPower?
+    private(set) var factory: ModernFactory?
+    private(set) var airport: ModernAirport?
+    private(set) var modernPort: ModernPort?
+    private(set) var modernRail: ModernRail?
     private(set) var freight: IndustrialTrain?
     private(set) var industrialCart: IndustrialCart.Route?
     private(set) var industrialPeople: [IndustrialPeople.Routine] = []
@@ -183,6 +215,16 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var industrialStation: IndustrialStation.Placement?
     private(set) var modernReferenceStage: MedievalReference.Stage?
     private(set) var modernIndustrial: IndustrialInheritance.Retained?
+    private var towerBoundary: (seed: UInt64, tower: ModernTower?)?
+    private(set) var waterTower: ModernTower?
+    private lazy var towerFrame = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 100)
+    private lazy var towerTank: InstanceBatch? = {
+        guard let mesh = factoryWheels?.mesh else { return nil }
+        return InstanceBatch(mesh: mesh, device: context.device, capacity: 16)
+    }()
+    func submittedTower() -> [InstanceData] {
+        readInstances(towerFrame) + (towerTank.map(readInstances) ?? [])
+    }
     private var industrialBoundary: (seed: UInt64, buildings: [IndustrialInheritance.Landmark])?
     private(set) var industrialWorks: [IndustrialWorks.Placement] = []
     private(set) var renaissanceSquares: [RenaissanceSquare.Placement] = []
@@ -356,6 +398,23 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var streetGrids: [CityBuilder.StreetGrid] = []
     private var squareAngle: Float = 0
     private var hasFocus = false
+    private(set) var harvestMesh: Mesh?
+    private(set) var modernFarm: ModernFarm?
+    private lazy var farmBoxes = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 48)
+    private lazy var farmRounds: InstanceBatch? = {
+        guard let mesh = factoryWheels?.mesh else { return nil }
+        return InstanceBatch(mesh: mesh, device: context.device, capacity: 48)
+    }()
+    func submittedFarm() -> ([InstanceData],[InstanceData]) {
+        (readInstances(farmBoxes),farmRounds.map(readInstances) ?? [])
+    }
+    private(set) var cycleLoop: ModernLeisure.Circuit?
+    private lazy var leisureBatch = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 512)
+    func submittedLeisure() -> [InstanceData] { readInstances(leisureBatch) }
+    private(set) var modernWalkers: [ModernPeople.Route] = []
+    private lazy var modernWalkerBatch = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 2048)
+    func submittedModernWalkers() -> [InstanceData] { readInstances(modernWalkerBatch) }
+    func legacyWalkerCount() -> Int { personBatch.count }
     private(set) var townActivities: [TownActivity] = []
     private(set) var neolithicPeople: [NeolithicPeople.Routine] = []
     private(set) var bronzePeople: [BronzePeople.Routine] = []
@@ -413,7 +472,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     /// the resolved single-sample texture.
     static let msaaSampleCount = 2
 
-    private let startTime: CFTimeInterval
+    private var startTime: CFTimeInterval
+    var pendingReviewStart: Float?
 
     @objc dynamic private(set) var framesDrawn: Int = 0
 
@@ -737,6 +797,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             prepareInheritance(for: boundary)
             buildScene(boundary, refreshRoads: true, recordingBoundary: true)
         }
+        if era == .information, towerBoundary?.seed != simulation.seed {
+            var boundary = Simulation(seed: simulation.seed, terrain: simulation.terrain)
+            boundary.advance(to: ModernTower.boundary)
+            prepareInheritance(for: boundary)
+            buildScene(boundary, refreshRoads: true, recordingBoundary: true)
+        }
         if era == .modern, industrialBoundary?.seed != simulation.seed {
             var boundary = Simulation(seed: simulation.seed, terrain: simulation.terrain)
             boundary.advance(to: IndustrialInheritance.boundaryYear)
@@ -889,9 +955,25 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         industrialRenaissanceLandmark = nil
         industrialInheritanceRejections = [:]
+        runwayShoulders = nil
+        if powerLine != nil { powerBatch.update([], device: context.device) }
+        powerLine = nil
+        cycleLoop = nil
+        modernFarm = nil
+        waterTower = nil
+        harvestMesh = nil
+        if !services.isEmpty {
+            serviceBatch.update([], device: context.device)
+            serviceWheels?.update([], device: context.device)
+            services = []
+        }
+        factory = nil
+        airport = nil
+        modernPort = nil
+        modernRail = nil
         industrialRail = nil
         industrialStation = nil
-        if simulation.era == .industrial {
+        if simulation.era == .industrial || simulation.era == .modern {
             setRailPath([])
             try? scene.rebuildRail([], color: .zero)
         }
@@ -1316,6 +1398,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
         }
         modernStreet = ModernStreet.Layout()
+        lampGrid = nil
         modernLayout = ModernNeighbourhood.Layout()
         modernReferenceStage = nil
         modernIndustrial = nil
@@ -1370,6 +1453,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             modernStreet = ModernStreet.plan(&geometry, scene: scene, site: &site,
                                               clearance: &classicalHomeClearance, paving: civicPaving)
             reserveRoadFurniture(in: &occupied)
+            rebuildLampGrid()
             do { try scene.cutStreets(around: modernStreet.markings, inlay: ModernStreet.paint) }
             catch { NSLog("Evolving: Modern street markings failed — \(error)") }
             for lamp in modernStreet.lamps {
@@ -1377,8 +1461,115 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
             for bay in modernLayout.bays { occupied.solid.insertFootprint(bay.outline) }
             modernTraffic = ModernTraffic.plan(roads: scene.motorRoads, mesh: scene.roadMesh,
-                streets: geometry.streetLines, streetMesh: scene.streetMesh,
+                streets: geometry.streetLines, streetMesh: scene.streetMesh, pavement: modernLayout.pavement.mask,
                 seed: simulation.seed, obstacles: occupied.solid)
+        }
+        if simulation.era == .modern {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                treeOrigins: trees.conifers + trees.broadleaves)
+            reserveRoadFurniture(in: &site)
+            ClassicalPaving.reserve(geometry, in: &site)
+            site.solid.insert(classicalHomeClearance)
+            let airObstacles = site.solid
+            site.solid.insert(civicPaving.mask)
+            site.solid.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
+            if let plan = ModernRail.plan(streets: geometry.streetLines, site: site, scene: scene) {
+                do {
+                    try scene.rebuildRail(plan.rows.map(\.point), color: SIMD3(0.37,0.36,0.34), industrial: plan.rows)
+                    modernRail = plan
+                    geometry.boxes += plan.boxes
+                    for link in plan.access { civicPaving.append(link.paving) }
+                    classicalHomeClearance.insert(plan.reservation)
+                } catch { NSLog("Evolving: Modern railway failed — \(error)") }
+            }
+            if let port = ClassicalWaterfront.place(towns: livingSettlements, scene: scene, site: site,
+                streets: FieldSurface.Mask(mesh: scene.streetMesh), clearance: classicalHomeClearance, era: .modern) {
+                modernPort = ModernPort(port)
+                geometry.boxes += port.boxes
+                geometry.gables.append(port.roof)
+                civicPaving.append(port.paving)
+                for area in [port.store, port.apron, port.route.outline, port.doorway.outline] {
+                    classicalHomeClearance.insertFootprint(area)
+                }
+            }
+            site.solid.insert(classicalHomeClearance)
+            site.solid.insert(FieldSurface.Mask(mesh: scene.streetMesh))
+            airport = ModernAirport.plan(towns: livingSettlements, site: site, obstacles: airObstacles)
+            if let airport {
+                runwayShoulders = try? Mesh(device: context.device, vertices: airport.shoulders(scene))
+                classicalHomeClearance.insertFootprint(airport.outline)
+                classicalHomeClearance.insertFootprint(airport.apron)
+                site.solid.insertFootprint(airport.outline)
+                site.solid.insertFootprint(airport.apron)
+            }
+            // Reserve permanent infrastructure before secondary uses such as
+            // power corridors, recreation and harvest plots can occupy it.
+            site.solid.insert(civicPaving.mask)
+            waterTower = ModernTower.plan(livingSettlements,site:site,airport:airport)
+            if let waterTower { site.solid.insertFootprint(waterTower.outline) }
+            factory = ModernFactory.plan(scene: scene, site: site, airport: airport)
+            if let factory {
+                classicalHomeClearance.insertFootprint(factory.yard)
+                classicalHomeClearance.insertFootprint(factory.drive)
+                site.solid.insertFootprint(factory.yard)
+                site.solid.insertFootprint(factory.drive)
+            }
+            powerLine = ModernPower.plan(towns: livingSettlements, site: site, airport: airport)
+            if let powerLine {
+                classicalHomeClearance.insertFootprint(powerLine.corridor)
+                powerBatch.update(powerLine.boxes, device: context.device)
+                site.solid.insertFootprint(powerLine.corridor)
+            }
+            services = ModernServices.plan(geometry.streetLines, scene: scene, site: site, airport: airport)
+            for plot in services {
+                classicalHomeClearance.insertFootprint(plot.yard)
+                classicalHomeClearance.insertFootprint(plot.access)
+                site.solid.insertFootprint(plot.yard)
+                site.solid.insertFootprint(plot.access)
+            }
+            cycleLoop = ModernLeisure.plan(layout: modernLayout, towns: livingSettlements, site: site, scene: scene)
+            if let cycleLoop {
+                classicalHomeClearance.insertFootprint(cycleLoop.outline)
+                civicPaving.append(cycleLoop.paving)
+                site.solid.insertFootprint(cycleLoop.outline)
+            }
+            if let farm = ModernFarm.plan(livingSettlements,site:site,scene:scene,airport:airport),
+               let mesh = try? Mesh(device:context.device, vertices:farm.soil.vertices, indices:farm.soil.indices) {
+                modernFarm = farm
+                harvestMesh = mesh
+                classicalHomeClearance.insertFootprint(farm.outline)
+                site.solid.insertFootprint(farm.outline)
+            }
+            if simulation.year == ModernTower.boundary {
+                towerBoundary = (simulation.seed, waterTower)
+                if recordingBoundary { return }
+            }
+            if !services.isEmpty {
+                serviceBatch.update(services.flatMap { $0.instances() }, device: context.device)
+                serviceWheels?.update(services.flatMap { $0.wheels() }, device: context.device)
+            }
+        }
+        if simulation.era == .information, let tower = towerBoundary?.tower {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                treeOrigins: trees.conifers + trees.broadleaves)
+            reserveRoadFurniture(in: &site)
+            ClassicalPaving.reserve(geometry, in: &site)
+            site.solid.insert(scene.activityStreets)
+            site.solid.insert(civicPaving.mask)
+            site.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
+            site.solid.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
+            if tower.eligible(livingSettlements, site: site) { waterTower = tower }
+        }
+        if let waterTower {
+            classicalHomeClearance.insertFootprint(waterTower.outline)
+            let (frame,tank) = waterTower.parts()
+            towerFrame.update(frame,device:context.device)
+            towerTank?.update(tank,device:context.device)
+        } else if towerFrame.count > 0 {
+            towerFrame.update([],device:context.device)
+            towerTank?.update([],device:context.device)
         }
         do { try scene.rebuildClassicalPaving(civicPaving) }
         catch { NSLog("Evolving: Classical paving failed — \(error)") }
@@ -1386,7 +1577,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         catch { NSLog("Evolving: Classical approach paving failed — \(error)") }
         do { try scene.rebuildClassicalAqueducts(classicalWaterSupplies) }
         catch { NSLog("Evolving: Classical aqueducts failed — \(error)") }
-        do { try scene.rebuildClassicalLanding(classicalPort ?? medievalQuay?.port ?? renaissancePort ?? industrialWharf) }
+        do { try scene.rebuildClassicalLanding(classicalPort ?? medievalQuay?.port ?? renaissancePort ?? industrialWharf ?? modernPort?.port) }
         catch { NSLog("Evolving: Classical landing failed — \(error)") }
         industrialCart = nil
         industrialPeople = []
@@ -1603,10 +1794,13 @@ final class Renderer: NSObject, MTKViewDelegate {
                 nearbyBuildings.insert(entry.path)
             }
         }
-        let townActivityClearance = simulation.era == .renaissance || industrialRenaissanceLandmark != nil || !industrialPeople.isEmpty || industrialCart != nil || industrialStation != nil || simulation.era == .modern
+        let townActivityClearance = simulation.era == .renaissance || industrialRenaissanceLandmark != nil || !industrialPeople.isEmpty || industrialCart != nil || industrialStation != nil || simulation.era == .modern || waterTower != nil
             ? classicalHomeClearance : FieldSurface.Mask()
         townActivities = TownActivity.choose(geometry.activityCandidates, geometry: geometry, scene: scene,
                                              reserved: townActivityClearance)
+        modernWalkers = simulation.era == .modern
+            ? ModernPeople.plan(layout: modernLayout, services: services, activities: townActivities,
+                                seed: simulation.seed, scene: scene) : []
         hearthSources = bronze ? bronzeHarvest.map(\.smoke) : HearthEffects.sources(neolithicPeople)
         neolithicHarvest = neolithic
             ? NeolithicHarvest.plan(in: scene, geometry: geometry, routines: neolithicPeople,
@@ -1694,7 +1888,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         geometry.cones = readInstances(coneBatch)
         geometry.arches = readInstances(archBatch)
         geometry.gables = readInstances(gableBatch)
-        let piles = classicalPort?.piles ?? medievalQuay?.port.piles ?? renaissancePort?.piles ?? industrialWharf?.piles ?? []
+        let existing = classicalPort ?? medievalQuay?.port ?? renaissancePort ?? industrialWharf
+        let piles = existing?.piles ?? modernPort?.port.piles ?? []
         return piles.filter { pile in geometry.boxes.contains { $0.model == pile.model } }.count
     }
 
@@ -2485,18 +2680,21 @@ final class Renderer: NSObject, MTKViewDelegate {
             motors[kind, default: []].append(InstanceData(model: model, color: SIMD4(1, 1, 1, 0),
                                                          material: SIMD4(9, 0, 0, 0)))
             // Local dimensions in metres, matching the authored lamp housings.
-            let front: Float = kind == .estate ? 2.29 : (kind == .lorry ? 2.56 : 2.09)
+            let front: Float = kind == .minibus ? 2.67 : kind == .estate ? 2.29 : (kind == .lorry ? 2.56 : 2.09)
             for sign: Float in [-1, 1] {
                 let lamp = model * translation(SIMD3(sign * (kind == .lorry ? 0.745 : 0.65), 0.675, front))
                     * scaleMatrix(SIMD3(0.25, 0.16, 0.048))
                 lights.append(InstanceData(model: lamp, color: SIMD4(1, 0.91, 0.74, 2)))
-                if weatherIntensity > 0.14 {
+                if weatherIntensity > 0.14 && !(kind == .minibus && modernTraffic.stops.contains(where: {
+                    modernTraffic.lanes[$0.lane].poses[$0.arrival].centre == pose.centre
+                })) {
                     let mist = model * translation(SIMD3(sign * kind.axles.x, 0.23, -kind.axles.y - 0.45))
                         * scaleMatrix(SIMD3(0.42, 0.3, 0.72))
                     modernSpray.append(InstanceData(model: mist, color: SIMD4(0.74, 0.77, 0.8, weatherIntensity * 0.15)))
                 }
             }
         }
+        busFurniture.update(modernTraffic.furniture(time: time), device: context.device)
         motorLights.update(lights, device: context.device)
         for (kind, batch) in motorBatches {
             batch.update(motors[kind, default: []], device: context.device)
@@ -2650,11 +2848,37 @@ final class Renderer: NSObject, MTKViewDelegate {
             hulls.append(instance)
             sails.append(instance)
         }
+        if let modernPort {
+            let sample = modernPort.sample(time)
+            coasterBatch?.update([sample.hull], device: context.device)
+            portBatch.update(sample.parts, device: context.device)
+        } else if portBatch.count > 0 {
+            coasterBatch?.update([], device: context.device)
+            portBatch.update([], device: context.device)
+        }
+        if let airport {
+            airBatch.update(airport.instances(time: time), device: context.device)
+        } else if airBatch.count > 0 {
+            airBatch.update([], device: context.device)
+        }
+        if let factory {
+            factoryWheels?.update(factory.wheels(time: time), device: context.device)
+            factoryBatch.update(factory.instances(time: time), device: context.device)
+        } else if factoryBatch.count > 0 {
+            factoryWheels?.update([], device: context.device)
+            factoryBatch.update([], device: context.device)
+        }
         boatHullBatch.update(hulls, device: context.device)
         boatSailBatch.update(sails, device: context.device)
 
         var train: [InstanceData] = []
-        if let freight {
+        if let modernRail {
+            let sample = modernRail.sample(time)
+            train = sample.body
+            for (part, batch) in freightBatches where part == .axle {
+                batch.update(sample.axles, device: context.device)
+            }
+        } else if let freight {
             let poses = freight.poses(at: time)
             for (part, batch) in freightBatches {
                 batch.update(poses[part, default: []], device: context.device)
@@ -2772,7 +2996,31 @@ final class Renderer: NSObject, MTKViewDelegate {
         var arms: [InstanceData] = []
         var carried: [InstanceData] = []
         let currentEra = Era.at(reviewYear)
-        for (si, settlement) in livingSettlements.enumerated() where currentEra != .neolithic {
+        if currentEra == .modern, let modernFarm {
+            let (boxes,rounds) = modernFarm.instances(time)
+            farmBoxes.update(boxes,device:context.device)
+            farmRounds?.update(rounds,device:context.device)
+        } else if farmBoxes.count > 0 {
+            farmBoxes.update([],device:context.device)
+            farmRounds?.update([],device:context.device)
+        }
+        if currentEra == .modern {
+            var figures: [InstanceData] = []
+            figures.reserveCapacity(modernWalkers.count * 26)
+            for route in modernWalkers {
+                ModernPeople.sample(route, time: time, scene: scene, into: &figures)
+            }
+            modernWalkerBatch.update(figures, device: context.device)
+            var leisure = cycleLoop.map { ModernLeisure.cycling($0,time:time) } ?? []
+            for (i,seat) in modernLayout.benches.prefix(12).enumerated() {
+                leisure += ModernLeisure.reader(seat,time:time+Float(i),scene:scene)
+            }
+            leisureBatch.update(leisure,device:context.device)
+        } else if modernWalkerBatch.count > 0 || leisureBatch.count > 0 {
+            leisureBatch.update([],device:context.device)
+            modernWalkerBatch.update([], device: context.device)
+        }
+        for (si, settlement) in livingSettlements.enumerated() where currentEra != .neolithic && currentEra != .modern {
             let fallbackRadius = CityBuilder.cityRadius(settlement.population)
             let grid = si < streetGrids.count
                 ? streetGrids[si]
@@ -2902,7 +3150,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 }
             }
         }
-        for activity in townActivities {
+        for activity in townActivities where currentEra != .modern {
             let pose = activity.sample(time: time)
             let p = pose.position
             guard neolithicReferenceStage?.containsStagedYard(p) != true else { continue }
@@ -3019,6 +3267,16 @@ final class Renderer: NSObject, MTKViewDelegate {
                     let model = translation(SIMD3(x, ground, z))
                         * rotationY(angle + .pi / 2)
                         * scaleMatrix(SIMD3(scale, scale, scale))
+                    if let tower = waterTower, RiverPlacement.rectanglesOverlap(
+                        RiverPlacement.transformed(ModernAirport.animalBounds,by:model),tower.outline) { continue }
+                    if let farm = modernFarm, RiverPlacement.rectanglesOverlap(
+                        RiverPlacement.transformed(ModernAirport.animalBounds,by:model),farm.outline) { continue }
+                    if let loop = cycleLoop, RiverPlacement.rectanglesOverlap(
+                        RiverPlacement.transformed(ModernAirport.animalBounds,by:model),loop.outline) { continue }
+                    if services.contains(where: { $0.excludes(model) }) { continue }
+                    if powerLine?.excludes(model) == true || factory?.excludes(model) == true || airport?.excludes(model) == true { continue }
+                    if let modernRail, modernRail.reservation.intersectsFootprint(
+                        RiverPlacement.transformed(ModernRail.animalBounds, by: model)) { continue }
                     let coat: SIMD3<Float> = h2 < 0.5 ? SIMD3(0.78, 0.74, 0.66)
                                                      : SIMD3(0.42, 0.30, 0.20)
                     animals.append(InstanceData(model: model, color: SIMD4(coat, 0)))
@@ -3048,11 +3306,11 @@ final class Renderer: NSObject, MTKViewDelegate {
         birdBatch.update(birds, device: context.device)
     }
 
-    /// The legacy road-offset railway remains in use from Modern onward.
+    /// The legacy road-offset railway remains in use after Modern.
     private func rebuildRailPath(_ segments: [RoadBuilder.Segment], era: Era) {
         setRailPath([])
 
-        guard era.rawValue >= Era.modern.rawValue else {
+        guard era.rawValue > Era.modern.rawValue else {
             try? scene.rebuildRail([], color: .zero)
             return
         }
@@ -3252,6 +3510,41 @@ final class Renderer: NSObject, MTKViewDelegate {
         InstanceBatch(mesh: scene.gableMesh, device: context.device, capacity: 1024)
     }()
 
+    private lazy var coasterBatch: InstanceBatch? = {
+        guard let mesh = try? Mesh(device: context.device, vertices: ModernPort.hull) else { return nil }
+        return InstanceBatch(mesh: mesh, device: context.device, capacity: 1)
+    }()
+
+    private lazy var factoryWheels: InstanceBatch? = {
+        guard let mesh = try? Mesh(device: context.device, vertices: Geometry.cylinder(segments: 12)) else { return nil }
+        return InstanceBatch(mesh: mesh, device: context.device, capacity: 20)
+    }()
+    func submittedFactoryWheels() -> [InstanceData] { factoryWheels.map(readInstances) ?? [] }
+    private lazy var serviceBatch = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 224)
+    private lazy var serviceWheels: InstanceBatch? = {
+        guard let mesh = factoryWheels?.mesh else { return nil }
+        return InstanceBatch(mesh: mesh, device: context.device, capacity: 8)
+    }()
+    func submittedServices() -> ([InstanceData], [InstanceData]) {
+        (readInstances(serviceBatch), serviceWheels.map(readInstances) ?? [])
+    }
+    private lazy var powerBatch = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 208)
+    func submittedPower() -> [InstanceData] { readInstances(powerBatch) }
+    private lazy var factoryBatch = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 192)
+    func submittedFactory() -> [InstanceData] { readInstances(factoryBatch) }
+    private lazy var airBatch = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 96)
+    func submittedAirfieldAnimals() -> [InstanceData] { readInstances(animalBatch) }
+    func submittedAirfield() -> [InstanceData] { readInstances(airBatch) }
+
+    private lazy var portBatch = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 96)
+
+    func submittedModernPort() -> (parts: [InstanceData], hull: InstanceData?, vertices: [Vertex]) {
+        guard let batch = coasterBatch else { return ([],nil,[]) }
+        let data = batch.mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
+        return (readInstances(portBatch), readInstances(batch).first,
+                Array(UnsafeBufferPointer(start: data, count: batch.mesh.vertexCount)))
+    }
+
     private lazy var boatHullBatch: InstanceBatch = {
         InstanceBatch(mesh: scene.boatHullMesh, device: context.device, capacity: 16)
     }()
@@ -3300,6 +3593,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         return readInstances(batch)
     }
 
+    private lazy var busFurniture = InstanceBatch(mesh: scene.cubeMesh, device: context.device)
+    func submittedStops() -> [InstanceData] { readInstances(busFurniture) }
+
     private lazy var motorLights = InstanceBatch(mesh: scene.cubeMesh, device: context.device)
     private var modernSpray: [InstanceData] = []
 
@@ -3321,6 +3617,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             else { return nil }
             return (part, InstanceBatch(mesh: mesh, device: context.device, capacity: 6))
         }
+
+    func submittedModernRail() -> (body: [InstanceData], axles: [InstanceData], station: [InstanceData]) {
+        guard let modernRail, buildingAtlas != nil,
+              let wheels = freightBatches.first(where: { $0.0 == .axle })?.1 else { return ([],[],[]) }
+        return (readInstances(trainBatch), readInstances(wheels), Array(readInstances(boxBatch).dropLast(modernPort?.port.boxes.count ?? 0).suffix(modernRail.boxes.count)))
+    }
 
     func submittedFreight(_ part: IndustrialTrain.Part) -> [InstanceData] {
         guard freight != nil, buildingAtlas != nil,
@@ -3977,6 +4279,66 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
             draw(batch.mesh, with: encoder, instances: batch.count)
         }
+        if towerFrame.count > 0, let tank = towerTank {
+            for batch in [towerFrame,tank] {
+                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                draw(batch.mesh, with: encoder, instances: batch.count)
+            }
+        }
+        if farmBoxes.count > 0, let rounds = farmRounds {
+            for batch in [farmBoxes,rounds] {
+                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                draw(batch.mesh, with: encoder, instances: batch.count)
+            }
+        }
+        if leisureBatch.count > 0 {
+            encoder.setVertexBuffer(leisureBatch.buffer, offset: 0, index: 2)
+            draw(leisureBatch.mesh, with: encoder, instances: leisureBatch.count)
+        }
+        if modernWalkerBatch.count > 0 {
+            encoder.setVertexBuffer(modernWalkerBatch.buffer, offset: 0, index: 2)
+            draw(modernWalkerBatch.mesh, with: encoder, instances: modernWalkerBatch.count)
+        }
+        if !services.isEmpty {
+            encoder.setVertexBuffer(serviceBatch.buffer, offset: 0, index: 2)
+            draw(serviceBatch.mesh, with: encoder, instances: serviceBatch.count)
+            if let batch = serviceWheels, batch.count > 0 {
+                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                draw(batch.mesh, with: encoder, instances: batch.count)
+            }
+        }
+        if powerLine != nil && powerBatch.count > 0 {
+            encoder.setVertexBuffer(powerBatch.buffer, offset: 0, index: 2)
+            draw(powerBatch.mesh, with: encoder, instances: powerBatch.count)
+        }
+        if factory != nil, let batch = factoryWheels, batch.count > 0 {
+            encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+            draw(batch.mesh, with: encoder, instances: batch.count)
+        }
+        if factory != nil && factoryBatch.count > 0 {
+            encoder.setVertexBuffer(factoryBatch.buffer, offset: 0, index: 2)
+            draw(factoryBatch.mesh, with: encoder, instances: factoryBatch.count)
+        }
+        if airport != nil && airBatch.count > 0 {
+            encoder.setVertexBuffer(airBatch.buffer, offset: 0, index: 2)
+            draw(airBatch.mesh, with: encoder, instances: airBatch.count)
+        }
+        if modernPort != nil, let batch = coasterBatch, batch.count > 0 {
+            encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+            draw(batch.mesh, with: encoder, instances: batch.count)
+        }
+        if modernPort != nil && portBatch.count > 0 {
+            encoder.setVertexBuffer(portBatch.buffer, offset: 0, index: 2)
+            draw(portBatch.mesh, with: encoder, instances: portBatch.count)
+        }
+        if modernRail != nil && trainBatch.count > 0 {
+            encoder.setVertexBuffer(trainBatch.buffer, offset: 0, index: 2)
+            draw(trainBatch.mesh, with: encoder, instances: trainBatch.count)
+        }
+        if Era.at(reviewYear) == .modern && busFurniture.count > 0 {
+            encoder.setVertexBuffer(busFurniture.buffer, offset: 0, index: 2)
+            draw(busFurniture.mesh, with: encoder, instances: busFurniture.count)
+        }
         if Era.at(reviewYear) == .modern {
             for (_, batch) in motorBatches where batch.count > 0 {
                 encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
@@ -4336,7 +4698,9 @@ final class Renderer: NSObject, MTKViewDelegate {
             shadow: SIMD4(1.0 / Float(shadowSize), 0.0015, 0.00012, debugShadow),
             closeLightViewProjection: currentCloseLightVP,
             closeShadow: SIMD4(1.0 / Float(closeShadowSize), 0.00070, 0.00010, validationLegacyWaterDepth ? 1 : 0),
-            twilight: SIMD4(light.twilight.x, light.twilight.y, 0, 0)
+            twilight: SIMD4(light.twilight.x, light.twilight.y,
+                            lampGrid == nil ? 0 : Float(Self.lampGridSide),
+                            weather.snow ? 0 : weather.intensity)
         )
         lastReviewView = RiverReviewView(seed: reviewSeed, year: reviewYear, hour: light.hour,
             season: uniforms.night.y, precipitation: weather.intensity, snow: weather.snow,
@@ -4362,6 +4726,12 @@ final class Renderer: NSObject, MTKViewDelegate {
         encoder.setFrontFacing(.counterClockwise)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<FrameUniforms>.stride, index: 1)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<FrameUniforms>.stride, index: 1)
+        if let lampGrid {
+            encoder.setFragmentBuffer(lampGrid, offset: 0, index: 4)
+        } else {
+            var dark = SIMD4<Float>.zero
+            encoder.setFragmentBytes(&dark, length: MemoryLayout<SIMD4<Float>>.stride, index: 4)
+        }
         submittedHearthLights = HearthEffects.lights(hearthSources, eye: cam.eye, time: time,
             dusk: smoothstep(0.07, 0.80, light.night), rain: weatherIntensity)
         var lights = [SIMD4<Float>(Float(submittedHearthLights.count), 0, 0, 0)] + submittedHearthLights
@@ -4406,6 +4776,10 @@ final class Renderer: NSObject, MTKViewDelegate {
             guard let buffer = enclosureIdentityBuffer else { break }
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(enclosure, with: encoder, instances: 1)
+        }
+        if let harvestMesh, let buffer = fieldIdentityBuffer {
+            encoder.setVertexBuffer(buffer, offset: 0, index: 2)
+            draw(harvestMesh, with: encoder, instances: 1)
         }
         if let fields = scene.fieldMesh, let buffer = fieldIdentityBuffer {
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
@@ -4457,6 +4831,10 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setTriangleFillMode(.fill)
         }
         if riverView.isEmpty {
+        if let fill = runwayShoulders, let identity = railIdentityBuffer {
+            encoder.setVertexBuffer(identity, offset: 0, index: 2)
+            draw(fill, with: encoder, instances: 1)
+        }
         if let rail = scene.railMesh {
             if let buffer = railIdentityBuffer {
                 encoder.setVertexBuffer(buffer, offset: 0, index: 2)
@@ -4479,6 +4857,62 @@ final class Renderer: NSObject, MTKViewDelegate {
             draw(townSignBatch.mesh, with: encoder, instances: townSignBatch.count)
         }
 
+        if Era.at(reviewYear) == .modern && busFurniture.count > 0 {
+            encoder.setVertexBuffer(busFurniture.buffer, offset: 0, index: 2)
+            draw(busFurniture.mesh, with: encoder, instances: busFurniture.count)
+        }
+        if towerFrame.count > 0, let tank = towerTank {
+            for batch in [towerFrame,tank] {
+                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                draw(batch.mesh, with: encoder, instances: batch.count)
+            }
+        }
+        if farmBoxes.count > 0, let rounds = farmRounds {
+            for batch in [farmBoxes,rounds] {
+                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                draw(batch.mesh, with: encoder, instances: batch.count)
+            }
+        }
+        if leisureBatch.count > 0 {
+            encoder.setVertexBuffer(leisureBatch.buffer, offset: 0, index: 2)
+            draw(leisureBatch.mesh, with: encoder, instances: leisureBatch.count)
+        }
+        if modernWalkerBatch.count > 0 {
+            encoder.setVertexBuffer(modernWalkerBatch.buffer, offset: 0, index: 2)
+            draw(modernWalkerBatch.mesh, with: encoder, instances: modernWalkerBatch.count)
+        }
+        if !services.isEmpty {
+            encoder.setVertexBuffer(serviceBatch.buffer, offset: 0, index: 2)
+            draw(serviceBatch.mesh, with: encoder, instances: serviceBatch.count)
+            if let batch = serviceWheels, batch.count > 0 {
+                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                draw(batch.mesh, with: encoder, instances: batch.count)
+            }
+        }
+        if powerLine != nil && powerBatch.count > 0 {
+            encoder.setVertexBuffer(powerBatch.buffer, offset: 0, index: 2)
+            draw(powerBatch.mesh, with: encoder, instances: powerBatch.count)
+        }
+        if factory != nil, let batch = factoryWheels, batch.count > 0 {
+            encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+            draw(batch.mesh, with: encoder, instances: batch.count)
+        }
+        if factory != nil && factoryBatch.count > 0 {
+            encoder.setVertexBuffer(factoryBatch.buffer, offset: 0, index: 2)
+            draw(factoryBatch.mesh, with: encoder, instances: factoryBatch.count)
+        }
+        if airport != nil && airBatch.count > 0 {
+            encoder.setVertexBuffer(airBatch.buffer, offset: 0, index: 2)
+            draw(airBatch.mesh, with: encoder, instances: airBatch.count)
+        }
+        if modernPort != nil, let batch = coasterBatch, batch.count > 0 {
+            encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+            draw(batch.mesh, with: encoder, instances: batch.count)
+        }
+        if modernPort != nil && portBatch.count > 0 {
+            encoder.setVertexBuffer(portBatch.buffer, offset: 0, index: 2)
+            draw(portBatch.mesh, with: encoder, instances: portBatch.count)
+        }
         if Era.at(reviewYear) == .modern && motorLights.count > 0 {
             encoder.setVertexBuffer(motorLights.buffer, offset: 0, index: 2)
             draw(motorLights.mesh, with: encoder, instances: motorLights.count)
@@ -4498,8 +4932,8 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setFragmentTexture(buildingAtlas, index: 2)
             encoder.setFragmentTexture(buildingNormal, index: 3)
             encoder.setFragmentTexture(buildingRoughness, index: 5)
-            if freight != nil {
-                for (_, batch) in freightBatches where batch.count > 0 {
+            if freight != nil || modernRail != nil {
+                for (part, batch) in freightBatches where batch.count > 0 && (freight != nil || part == .axle) {
                     encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                     draw(batch.mesh, with: encoder, instances: batch.count)
                 }
@@ -4648,7 +5082,13 @@ final class Renderer: NSObject, MTKViewDelegate {
             return
         }
 
-        let time = referenceAnimationTime ?? Float(CACurrentMediaTime() - startTime)
+        let now = CACurrentMediaTime()
+        // Scene construction can take seconds. Anchor playback to the first drawable.
+        if let offset = pendingReviewStart {
+            startTime = now - Double(offset)
+            pendingReviewStart = nil
+        }
+        let time = referenceAnimationTime ?? Float(now - startTime)
         encodeFrame(commandBuffer: commandBuffer,
                     target: drawable.texture,
                     time: time)

@@ -259,6 +259,25 @@ static float4 oceanSurface(MeshVaryings in, constant FrameUniforms &u,
     float foam = smoothstep(0.09, 0.0, depth) * (0.42 + 0.30 * w1 + 0.28 * foamWave);
     col = mix(col, float3(0.85, 0.90, 0.92) * (0.35 + 0.65 * day), foam * 0.45);
 
+    // Depth controls where waves break, not their shape. Advect two
+    // irregular wave fronts in metres so they do not trace the terrain grid.
+    float2 seaMetres = p * 1000.0;
+    float pixelMetres = length(fwidth(seaMetres));
+    if (u.twilight.z > 0.0 && depth < 0.16) {
+        float metres = depth * 75.0;
+        float band = smoothstep(0.55, 1.6, metres) * (1.0 - smoothstep(4.0, 12.0, metres));
+        float speed = t * (0.55 + 0.45 * weather);
+        float2 q = float2(dot(seaMetres, float2(0.8, 0.6)), dot(seaMetres, float2(-0.6, 0.8)));
+        float wind = valueNoise(q * 0.48 + float2(-speed * 0.23, 0.0));
+        float detail = valueNoise(q * 2.4 + float2(-speed, speed * 0.31));
+        float swell = sin(q.x * 2.4 - speed * 2.2 + wind * 5.0 + detail * 0.75);
+        float crest = smoothstep(0.52, 0.97, swell) * smoothstep(0.36, 0.81, wind);
+        crest *= (1.0 - smoothstep(0.12, 0.85, pixelMetres)) * (0.38 + detail);
+        float3 shoal = float3(0.10, 0.55, 0.53) * (0.16 + 0.84 * day);
+        col = mix(col, shoal, band * (0.32 - weather * 0.14));
+        col += band * crest * (0.23 + 0.29 * weather) * (0.17 + 0.83 * day);
+    }
+
     // Match the river surface opacity at a mouth; terrain depth already
     // determines the body colour, without a second terrain blend at the seam.
     float alpha = 1.0; // one opaque water body; depth is encoded by absorption
@@ -279,6 +298,7 @@ static float4 oceanSurface(MeshVaryings in, constant FrameUniforms &u,
 fragment float4 meshFragment(MeshVaryings in [[stage_in]],
                              constant FrameUniforms &u [[buffer(1)]],
                              constant float4 *hearthLights [[buffer(3)]],
+                             device const float4 *lampGrid [[buffer(4)]],
                              texture2d<float> shadowMap [[texture(1)]],
                              texture2d<float> albedoTexture [[texture(2)]],
                              texture2d<float> normalTexture [[texture(3)]],
@@ -622,7 +642,7 @@ fragment float4 meshFragment(MeshVaryings in [[stage_in]],
             float bump = valueNoise(float2(across * 70.0, along * 70.0)) - 0.5;
             n = normalize(n + float3(bump * 0.08, 0.0, bump * 0.08));
         }
-        float wetRoad = saturate(u.night.w * 1.25 - 0.10);
+        float wetRoad = saturate((u.twilight.z > 0.0 ? u.twilight.w : u.night.w) * 1.25 - 0.10);
         float puddle = 0.0;
         if (wetRoad > 0.001) {
             rc *= mix(1.0, 0.58, wetRoad);
@@ -973,8 +993,43 @@ fragment float4 meshFragment(MeshVaryings in [[stage_in]],
         lit += rim * float3(0.65, 0.78, 1.00) * day;
     }
 
+    bool street = in.material > 10.5 && in.material < 12.5;
+    bool terrain = in.material > 7.5 && in.material < 8.5;
+    int side = int(u.twilight.z);
+    if (side > 0 && night > 0.001 && (street || terrain) && n.y > 0.35) {
+        // Renderer.lampCellMetres. Query in metres relative to the island centre.
+        float2 metres = in.world.xz * 1000.0;
+        int2 cell = int2(floor(metres / 7.0)) + side / 2;
+        float rain = street ? u.twilight.w : 0.0;
+        float3 warmth = float3(1.0, 0.67, 0.32) * night;
+        for (int dz = -1; dz <= 1; ++dz) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                int2 c = cell + int2(dx, dz);
+                if (any(c < 0) || any(c >= side)) continue;
+                float4 bulb = lampGrid[c.y * side + c.x];
+                if (bulb.w == 0.0) continue;
+                float3 delta = (bulb.xyz - in.world) * 1000.0;
+                float d2 = dot(delta.xz, delta.xz);
+                if (d2 >= 49.0 || delta.y < 0.5) continue;
+                float3 L = normalize(delta);
+                float pool = 1.0 - smoothstep(0.0, 49.0, d2);
+                float diffuse = saturate(dot(n, L)) * pool;
+                lit += warmth * albedo * diffuse * 1.18;
+                if (rain > 0.001) {
+                    // Rough asphalt stretches the reflection along the viewing direction.
+                    float3 H = normalize(L + viewDir);
+                    float2 lateral = normalize(float2(viewDir.z, -viewDir.x) + float2(0.00001));
+                    float crossSlope = dot(H.xz, lateral);
+                    float lobe = exp(-12.0 * dot(H.xz,H.xz) - 90.0 * crossSlope * crossSlope);
+                    float grain = valueNoise(metres * float2(3.0, 7.0));
+                    lit += warmth * rain * diffuse * lobe * (0.23 + 0.95 * grain);
+                }
+            }
+        }
+    }
+
     if (in.material > 10.5 && in.material < 12.5) {
-        float wetRoad = saturate(u.night.w * 1.25 - 0.10);
+        float wetRoad = saturate((u.twilight.z > 0.0 ? u.twilight.w : u.night.w) * 1.25 - 0.10);
         if (wetRoad > 0.001) {
             float fresnel = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
             lit += wetRoad * fresnel * float3(0.42, 0.52, 0.66) * 0.85;

@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    -0.2510503830920368,
+    0.029894643999999998,
+    0.14056483253169416
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-18 ride-wide, seed 9, year 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 9,
+  "snow": false,
+  "target": [
+    -0.2319585,
+    0.016894644,
+    0.14551458
+  ],
+  "width": 1440,
+  "year": 7800
+}

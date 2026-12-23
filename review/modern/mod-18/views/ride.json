@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    -0.23910027848998414,
+    0.019294644,
+    0.14402965575950827
+  ],
+  "fov": 32,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-18 ride, seed 9, year 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 9,
+  "snow": false,
+  "target": [
+    -0.2319585,
+    0.017744644,
+    0.14551458
+  ],
+  "width": 1440,
+  "year": 7800
+}

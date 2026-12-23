@@ -6,7 +6,9 @@ struct ModernTraffic {
     static let metres = RiverGraph.metresPerUnit
     static let ticksPerSecond: Float = 5
     static let spacing: Float = 8 // m between centres at consecutive reservation ticks
-    static let fleet: [ModernVehicle] = [.saloon, .estate, .lorry]
+    static let ordinary: [ModernVehicle] = [.saloon, .estate, .lorry]
+
+    static let fleet = ordinary + [.minibus]
 
     struct Road {
         let key: UInt64
@@ -101,6 +103,7 @@ struct ModernTraffic {
         let departure: Int
     }
 
+    var stops: [Stop] = []
     var lanes: [Lane] = []
     var trips: [Trip] = []
     var period = 1 // ticks
@@ -119,7 +122,7 @@ struct ModernTraffic {
     }
 
     static func plan(roads: [Road], mesh: Mesh?, streets: [CityBuilder.StreetLine],
-                     streetMesh: Mesh?, seed: UInt64, obstacles: FieldSurface.Mask) -> Self {
+                     streetMesh: Mesh?, pavement: FieldSurface.Mask, seed: UInt64, obstacles: FieldSurface.Mask) -> Self {
         guard let mesh else { return Self() }
         let highway = Surface(mesh)
         var traffic = Self()
@@ -128,7 +131,7 @@ struct ModernTraffic {
             var rng = SplitMix64(seed: seed ^ road.key)
             for forward in local ? [true] : [true, false] {
                 let phase = rng.next()
-                let preferred = fleet[Int(phase % UInt64(fleet.count))]
+                let preferred = ordinary[Int(phase % UInt64(ordinary.count))]
                 // Use the middle of a narrow road when the outer track would
                 // put the vehicle through a parapet or off the cambered surface.
                 let offset = min(1.15, max(0, road.halfWidth - 1.4))
@@ -162,10 +165,24 @@ struct ModernTraffic {
                 let key = UInt64(path[0].x.bitPattern) << 32 | UInt64(path[0].y.bitPattern)
                 let local = Road(key: key, rows: rows,
                                  halfWidth: line.width * metres / 2, decks: [])
+                if traffic.stops.count < 6 {
+                    var served = false
+                    for forward in [true, false] {
+                        guard let bus = lane(local, id: roads.count + i, forward: forward, kind: .minibus,
+                                             on: town, offset: max(0, local.halfWidth - 1.38), obstacles: obstacles),
+                              traffic.addService(bus, pavement: pavement, obstacles: obstacles) else { continue }
+                        phases.append(key ^ seed)
+                        served = true
+                        break
+                    }
+                    if served { continue }
+                }
                 add(local, id: roads.count + i, surface: town, local: true)
             }
         }
         traffic.schedule(phases)
+        let active = Set(traffic.trips.map(\.lane))
+        traffic.stops.removeAll { !active.contains($0.lane) }
         return traffic
     }
 
@@ -276,7 +293,7 @@ struct ModernTraffic {
         // approach by 1.5 m, leaving at least 6.5 m between centres.
         for wave in 0..<3 {
             for (id, lane) in lanes.enumerated() {
-                guard wave == 0 || lane.poses.count >= wave * 65 else { continue }
+                guard wave == 0 || (lane.kind != .minibus && lane.poses.count >= wave * 65) else { continue }
                 let desired = (Int(phases[id] % UInt64(period)) + wave * period / 3) % period
                 let points = lane.poses.map { SIMD2($0.centre.x, $0.centre.z) * Self.metres }
                 for wait in 0..<period {

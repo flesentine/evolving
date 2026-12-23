@@ -57,7 +57,7 @@ struct IndustrialTrain {
                                      SIMD4(z / Self.metres, 0), SIMD4(position, 1)))
     }
 
-    private func bodyFrame(_ centre: Float) -> simd_float4x4 {
+    func bodyFrame(_ centre: Float) -> simd_float4x4 {
         let rear = rail(centre - 1.5), front = rail(centre + 1.5)
         return frame((rear + front) * 0.5, along: front - rear)
     }

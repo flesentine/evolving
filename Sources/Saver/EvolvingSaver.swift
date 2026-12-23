@@ -220,6 +220,7 @@ final class EvolvingSaver: ScreenSaverView {
                 renderer.showsClassicalReference = environment["EVOLVING_CLA01"] == "1"
                 NeolithicReference.apply(referenceView, to: renderer)
                 if environment["EVOLVING_PLAY_REVIEW"] == "1" {
+                    renderer.pendingReviewStart = referenceView.animationTime
                     renderer.referenceAnimationTime = nil
                 }
             }

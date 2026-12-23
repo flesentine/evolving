@@ -1,0 +1,24 @@
+{
+  "animationTime": 15,
+  "eye": [
+    0.005914578226506598,
+    0.04023395,
+    -0.04741585386867998
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-11 arrival, seed 5 at 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    0.01600809961194125,
+    0.03273395,
+    -0.06044700216964615
+  ],
+  "width": 1440,
+  "year": 7800
+}

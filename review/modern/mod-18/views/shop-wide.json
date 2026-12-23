@@ -1,0 +1,24 @@
+{
+  "animationTime": 4.6603866,
+  "eye": [
+    -0.18732153683078656,
+    0.031618897,
+    0.2801776338269483
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-18 shop-wide, seed 9, year 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 9,
+  "snow": false,
+  "target": [
+    -0.18504445,
+    0.018618897,
+    0.26058644
+  ],
+  "width": 1440,
+  "year": 7800
+}

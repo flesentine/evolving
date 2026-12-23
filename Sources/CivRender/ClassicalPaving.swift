@@ -2,6 +2,7 @@ import simd
 
 enum ClassicalPaving {
     private static let metres = RiverGraph.metresPerUnit
+    static let streetEndOverlapMetres: Float = 0.06
     private static let surface = Float(RoadSurface.romanStone.rawValue)
 
     struct MeshData {
@@ -47,7 +48,7 @@ enum ClassicalPaving {
             let across = SIMD2(d.y, -d.x)
             let halfWidth = max(line.width * 0.5, 0.55 / metres)
             let side = across * halfWidth
-            let join = d * (0.06 / metres)
+            let join = d * (streetEndOverlapMetres / metres)
             return FieldSurface.GroundPatch(
                 outline: [a - join - side, b + join - side, b + join + side, a - join + side],
                 colour: SIMD4(colour, Float(material.rawValue)), centre: a, across: across,

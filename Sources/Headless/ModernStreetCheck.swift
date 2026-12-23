@@ -110,3 +110,41 @@ enum ModernStreetCheck {
         }
     }
 }
+
+extension ModernStreetCheck {
+    static func lights(_ renderer: Renderer, empty: Bool) throws {
+        let lamps = renderer.modernStreet.lamps
+        if empty {
+            guard lamps.isEmpty, renderer.lampGrid == nil else {
+                throw SnapshotError.write("MOD-20 lighting leaked across era boundary")
+            }
+            print("PASS MOD-20 omitted")
+            return
+        }
+        guard let grid = renderer.lampGrid, !lamps.isEmpty else {
+            throw SnapshotError.write("MOD-20 missing lamps")
+        }
+        let side = Renderer.lampGridSide
+        let cells = UnsafeBufferPointer(start: grid.contents().assumingMemoryBound(to: SIMD4<Float>.self),
+                                        count: side * side)
+        var geometry = CityBuilder.Geometry()
+        _ = renderer.readSubmittedStaticInstances(into: &geometry)
+        let positions = Set(geometry.boxes.filter { $0.color.w > 1.5 }.map { $0.model.columns.3 })
+        guard cells.filter({ $0.w != 0 }).count == lamps.count else {
+            throw SnapshotError.write("MOD-20 duplicate or missing lamp cell")
+        }
+        for lamp in lamps {
+            guard let bulb = lamp.parts.first(where: { $0.color.w > 1.5 }) else {
+                throw SnapshotError.write("MOD-20 missing bulb")
+            }
+            let p = bulb.model.columns.3
+            let x = Int(floor(p.x * RiverChannel.metresPerUnit / Renderer.lampCellMetres)) + side/2
+            let z = Int(floor(p.z * RiverChannel.metresPerUnit / Renderer.lampCellMetres)) + side/2
+            guard (0..<side).contains(x), (0..<side).contains(z),
+                  cells[z * side + x] == p, positions.contains(p) else {
+                throw SnapshotError.write("MOD-20 lamp grid disagrees with submitted bulb")
+            }
+        }
+        print("PASS MOD-20", lamps.count, "submitted lamps")
+    }
+}

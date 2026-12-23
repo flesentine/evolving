@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    0.23022587911472484,
+    0.027167511999999998,
+    0.08155846563113686
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 18.5,
+  "precipitation": 0,
+  "provenance": "MOD-15 dusk, seed 9, year 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 9,
+  "snow": false,
+  "target": [
+    0.20978415441869863,
+    0.024167512,
+    0.09989247477948937
+  ],
+  "width": 1440,
+  "year": 7800
+}

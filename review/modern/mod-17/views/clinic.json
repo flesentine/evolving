@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    0.13878216071744998,
+    0.02767365,
+    0.18509255984449577
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-17 clinic, seed 9, year 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 9,
+  "snow": false,
+  "target": [
+    0.118710876,
+    0.02267365,
+    0.18362848
+  ],
+  "width": 1440,
+  "year": 7800
+}
