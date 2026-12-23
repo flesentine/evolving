@@ -1,0 +1,24 @@
+{
+  "animationTime": 8,
+  "eye": [
+    0.71223489224,
+    0.013,
+    0.20174003488
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 18.5,
+  "precipitation": 0,
+  "provenance": "MOD-22 port-street-dusk",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 8,
+  "snow": false,
+  "target": [
+    0.7026841907000001,
+    0.0024,
+    0.22659529718000002
+  ],
+  "width": 1440,
+  "year": 7800
+}
