@@ -36,7 +36,26 @@ All 88 commands completed successfully. All 22 pairs matched byte for byte for b
 
 The distant daylight island almost disappears in strong rain on both builds. The angular harbour shoreline is also present in the Industrial baseline. Neither issue is resolved in this release.
 
-## Native performance
+## Startup repair · 2ff1dd300db63e150abdd66f5a11cce69837a284
+
+The installed fix avoids constructing clipped polygons for clearly separated or overlapping convex placement masks. Ambiguous contacts still use the original clipper. Uncut canonical triangles and quads can reuse their storage. Street checks visit each potentially wet face once in the first bucket shared by the segment and triangle bounds. The exact segment clip and final interval ordering are preserved.
+
+| Daylight overhead view | Industrial | Previous Modern | Installed fix |
+|---|---:|---:|---:|
+| Crossing · 7410 | 5.676 s | 7.857 s | 3.655 s |
+| Port · 7800 | 5.282 s | 7.774 s | 3.772 s |
+| Tower · 8590 | 5.764 s | 8.103 s | 3.733 s |
+
+Each row is one matched sequence in the same Timeline-identified host on the M3 Pro. These are the log intervals from replay completion to Metal initialization, with the display locked. They isolate scene preparation and exclude first presentation. All nine launches loaded the requested record at 2560 × 1600.
+
+Before lock, the port reached first display in 5.401 s against Industrial's 6.795 s. Its 60-second result was 22.526 fps versus 30.136 fps. The following crossing run timed out waiting for a presentation and the session was confirmed locked. The timing of the lock is uncertain. Repeat all three pairs unlocked before accepting display performance.
+
+- Clean verify (including build) and install passed. All four installed bundles matched build outputs. Player initialized Metal, and installed Timeline navigation passed.
+- The 11-seed matrix regenerated identically. At 2336, seed 1 determinism passed and all 11 river checks passed with zero submerged trees, buildings or crossings. All 48 narrow-channel fixtures also check reversed 160 m spans. No intentional diagnostic changes.
+- A separate comparison of 200,000 generated triangles and rectangles matched the prior clipper. The year-2336 normal and water-hidden stills were inspected, though visibility was poor in both.
+- 26 of 27 native PNGs matched the prior Modern gallery on the first run. The late rainy street frame differed in 2,981 of 1,296,000 pixels by at most 8/255 per channel. Repeated launches of **both** binaries reproduced both identical variants. The variation predates this repair. Gallery images above remain the original comparisons.
+
+## Original native performance before repair
 
 [Raw presentation counts and times](performance.tsv) come from an Apple M3 Pro at 2560 × 1600. For each overhead daylight view, the Industrial saver ran first, followed by Modern in the same Timeline-identified checkbundle host. Each run recorded launch to first presentation separately from 60 seconds of actual Metal presentations with playback enabled. These are single pairs, not averages across repeated launches.
 
@@ -52,4 +71,4 @@ Two additional port launches (one sampled, one unsampled) initialized Metal but 
 
 ## Release decision
 
-Hold for startup work and renewed measurements. The proposed change spans 45 source files, 17 asset files, six scripts and 371 review files. Its size and script changes exclude automatic merge. Require current-head review, macOS build and detection checks, then verify the landed build before sign-off.
+Scene preparation is faster across all three views. Hold for unlocked presentation measurements, installed Timeline inspection, current-head review and macOS build and detection checks. The change spans 48 source files, 17 asset files, six scripts and 371 review files. Its size and script changes exclude automatic merge. Verify the landed build before sign-off.
