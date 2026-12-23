@@ -413,6 +413,13 @@ enum RiverMeshValidation {
                     let roadB = centre + side * (20 / RiverChannel.metresPerUnit)
                     let intervals = field.wetIntervals(from: roadA, to: roadB)
                     let length = intervals.reduce(Float(0)) { $0 + ($1.upperBound - $1.lowerBound) * simd_distance(roadA, roadB) }
+                    // Reverse across several 20 m buckets, with both endpoints
+                    // outside the channel's padded index. The wet span is unchanged.
+                    let span = side * (80 / RiverChannel.metresPerUnit)
+                    let reverse = field.wetIntervals(from: centre + span, to: centre - span)
+                    let reverseMetres = reverse.reduce(Float(0)) {
+                        $0 + ($1.upperBound - $1.lowerBound) * 160
+                    }
                     let road = RoadBuilder.Segment(from: 0, to: 1, points: [roadA, roadB], built: 0)
                     let drawnRoad = WorldScene.roadPath(road, field: field)
                     let plot = centre - side * ((width * 0.5 + 1) / RiverChannel.metresPerUnit)
@@ -427,7 +434,8 @@ enum RiverMeshValidation {
                         let across = side * (b * extent)
                         oldProbes.append(plot + along + across)
                     }}
-                    if abs(length * RiverChannel.metresPerUnit - width) > 0.001
+                    if abs(reverseMetres - width) > 0.001 // metres
+                        || abs(length * RiverChannel.metresPerUnit - width) > 0.001
                         || !drawnRoad.contains(where: { field.waterLevel(at: $0) != nil })
                         || oldProbes.contains(where: { field.waterLevel(at: $0) != nil })
                         || !field.intersectsFootprint(crossing) { failures += 1 }

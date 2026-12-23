@@ -100,11 +100,48 @@ enum FieldSurface {
             intersects(points.map(FieldSurface.projection), excluding: range)
         }
 
+        // Convex triangles and rectangles dominate placement queries. Test both
+        // sets of separating axes without constructing clipped Vertex arrays.
+        // Thin faces, non-convex turns and near contact still use the original
+        // Float clipper, including its vertex welding and area threshold.
+        private static func overlap(_ a: [Vertex], _ b: [Vertex]) -> Bool? {
+            guard (3...4).contains(a.count), (3...4).contains(b.count) else { return nil }
+            let tolerance = 0.002 / Double(FieldSurface.metres) // 2 mm uncertainty band
+            func axes(_ face: [Vertex], _ other: [Vertex]) -> Bool? {
+                let sign: Double = RiverPolygon.area(face) < 0 ? -1 : 1
+                var start = RiverPolygon.point(face.last!)
+                for i in face.indices {
+                    let end = RiverPolygon.point(face[i])
+                    let edge = end - start
+                    let band = tolerance * simd_length(edge)
+                    var furthest = -Double.infinity
+                    for v in other {
+                        furthest = max(furthest, sign * RiverPolygon.cross(edge, RiverPolygon.point(v) - start))
+                    }
+                    // Require every non-edge vertex strictly on the interior side.
+                    for j in 1...(face.count - 2) {
+                        let point = RiverPolygon.point(face[(i + j) % face.count])
+                        if sign * RiverPolygon.cross(edge, point - start) <= band { return nil }
+                    }
+                    if furthest < -band { return false }
+                    if furthest <= band { return nil }
+                    start = end
+                }
+                return true
+            }
+            guard let result = axes(a, b) else { return nil }
+            return result ? axes(b, a) : false
+        }
+
         fileprivate func intersects(_ polygon: [Vertex], excluding excluded: Range<Int> = 0..<0) -> Bool {
             let box = Bounds(polygon)
             for z in Self.bucket(box.low.y)...Self.bucket(box.high.y) {
                 for x in Self.bucket(box.low.x)...Self.bucket(box.high.x) {
                     for id in buckets[SIMD2(x, z)] ?? [] where !excluded.contains(id) && bounds[id].overlaps(box) {
+                        if let hit = Self.overlap(polygon, polygons[id]) {
+                            if hit { return true }
+                            continue
+                        }
                         if abs(RiverPolygon.area(RiverGeometryChecks.intersection(polygon, polygons[id])))
                             > RiverPolygon.areaEpsilon { return true }
                     }
