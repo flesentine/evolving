@@ -18,9 +18,21 @@ Industrial baseline `05ae6cce61aa86ab2be7fbc1b8a1116c04a05ddd` is on the left, M
 
 The crossing uses midnight rain to show wet road reflections. The other rain views use afternoon light. All three use precipitation 0.85. The island views show the limits of distant visibility in heavy weather. The port also shows the angular shoreline documented in [MOD-20](../mod-20/README.md).
 
+## Unlocked display acceptance
+
+All six runs completed on an Apple M3 Pro at 2560 × 1600. Each pair used the same saved overhead daylight view, Industrial first and then the optimized Modern saver at `3051f941d9d2a273cb861a76aa786607185e332e`. The host verified the displayed seed, year and viewport. First display was timed separately from the subsequent 60 seconds of Metal presentations.
+
+| Scene | Industrial → Modern first display | Startup change | Industrial → Modern fps |
+|---|---:|---:|---:|
+| Crossing · 7410 | 8.389 → 5.761 s | −31.33% | 30.084 → 30.266 |
+| Port · 7800 | 7.389 → 6.098 s | −17.47% | 30.201 → 30.616 |
+| Tower · 8590 | 7.763 → 5.786 s | −25.47% | 30.478 → 30.071 |
+
+[Raw unlocked measurements](performance-unlocked.tsv) show all three Modern scenes averaged at least 30 fps and reached the display faster than Industrial. The largest frame rate decline was 1.34% at the tower.
+
 ## Installed applications
 
-[Crossing at night](installed-early-street-rain.jpg) · [Working port](installed-port-street-day.jpg) · [Water tower at dusk](installed-late-street-dusk.jpg)
+[Crossing in rain](installed-early-street-rain.jpg) · [Working port](installed-port-street-day.jpg) · [Water tower at dusk](installed-late-street-dusk.jpg)
 
 The installed saver, Companion, Player and Timeline matched the local build. Player initialized Metal at year 7325. Timeline passed its native navigation check and displayed the three saved scenes. To explore the port from the repository root, run
 
@@ -48,7 +60,7 @@ The installed fix avoids constructing clipped polygons for clearly separated or 
 
 Each row is one matched sequence in the same Timeline-identified host on the M3 Pro. These are the log intervals from replay completion to Metal initialization, with the display locked. They isolate scene preparation and exclude first presentation. All nine launches loaded the requested record at 2560 × 1600.
 
-Before lock, the port reached first display in 5.401 s against Industrial's 6.795 s. Its 60-second result was 22.526 fps versus 30.136 fps. The following crossing run timed out waiting for a presentation and the session was confirmed locked. The timing of the lock is uncertain. Repeat all three pairs unlocked before accepting display performance.
+Before lock, the port reached first display in 5.401 s against Industrial's 6.795 s. Its 60-second result was 22.526 fps versus 30.136 fps. The following crossing run timed out waiting for a presentation and the session was confirmed locked. The timing of the lock is uncertain. The unlocked measurements above replace that interrupted run.
 
 - Clean verify (including build) and install passed. All four installed bundles matched build outputs. Player initialized Metal, and installed Timeline navigation passed.
 - The 11-seed matrix regenerated identically. At 2336, seed 1 determinism passed and all 11 river checks passed with zero submerged trees, buildings or crossings. All 48 narrow-channel fixtures also check reversed 160 m spans. No intentional diagnostic changes.
@@ -67,8 +79,8 @@ Before lock, the port reached first display in 5.401 s against Industrial's 6.79
 
 All six timed runs completed. Modern sustained the 30 fps target on average, but every startup exceeded the 10% regression threshold. At the port, simulation replay took 7 ms and 6 ms respectively. The interval from replay completion to Metal initialization grew from about 5.48 to 9.40 seconds. This includes scene preparation in EvolvingSaver.swift. A separate startup sample showed ModernFrontage.place and fit repeatedly checking street masks through FieldSurface.Mask.intersects. Measure candidate rejection and intersection costs before changing placement order. The sample does not isolate the full delay.
 
-Two additional port launches (one sampled, one unsampled) initialized Metal but timed out waiting five seconds for a presentation. The desktop was confirmed locked on the repeat. Neither launch contributed to the six timed runs. Repeat with an unlocked display after addressing startup.
+Two additional port launches (one sampled, one unsampled) initialized Metal but timed out waiting five seconds for a presentation. The desktop was confirmed locked on the repeat. Neither launch contributed to the six timed runs.
 
 ## Release decision
 
-Scene preparation is faster across all three views. Hold for unlocked presentation measurements, installed Timeline inspection, current-head review and macOS build and detection checks. The change spans 48 source files, 17 asset files, six scripts and 371 review files. Its size and script changes exclude automatic merge. Verify the landed build before sign-off.
+Local acceptance passed. The installed crossing, port and tower views above were captured again after the repair. Require a clean review and successful macOS build and detection checks on the final PR commit. The change spans 48 source files, 17 asset files, six scripts and 372 review files. Its size and script changes exclude automatic merge. Verify the landed build before sign-off.

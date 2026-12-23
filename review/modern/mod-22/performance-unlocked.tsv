@@ -1,0 +1,4 @@
+stage	seed	year	size	base_first_s	modern_first_s	startup_pct	base_frames	modern_frames	base_elapsed_s	modern_elapsed_s	base_fps	modern_fps	fps_pct
+early	7	7410.0	2560x1600	8.389397	5.761177	-31.33	1806	1817	60.031	60.033	30.084	30.266	0.6
+port	8	7800.0	2560x1600	7.388771	6.098282	-17.47	1813	1837	60.032	60.001	30.201	30.616	1.37
+late	7	8590.0	2560x1600	7.762568	5.785685	-25.47	1829	1805	60.01	60.024	30.478	30.071	-1.34
