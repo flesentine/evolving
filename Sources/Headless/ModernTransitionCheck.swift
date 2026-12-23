@@ -48,7 +48,7 @@ enum ModernTransitionCheck {
             for i in 0..<48 {
                 let angle = Float(i)*Float.pi/24
                 let h = scene.renderedTerrainHeight(at:p+SIMD2(cos(angle),sin(angle))*(6.3/m))
-                guard h >= tower.level-tower.depth && h <= tower.level else {
+                guard h >= tower.level-tower.depth/m && h <= tower.level else {
                     throw SnapshotError.write("MOD-21 unsupported footing")
                 }
             }

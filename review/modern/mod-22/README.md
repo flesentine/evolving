@@ -81,6 +81,12 @@ All six timed runs completed. Modern sustained the 30 fps target on average, but
 
 Two additional port launches (one sampled, one unsampled) initialized Metal but timed out waiting five seconds for a presentation. The desktop was confirmed locked on the repeat. Neither launch contributed to the six timed runs.
 
+## Tower ranking review
+
+After the timed runs, review found that pad selection mixed foundation depth in metres with ground elevations in world units. The planner now compares the sampled minimum elevations directly, retaining the earlier candidate on ties. The transition test also converts foundation depth to world units before checking ground support.
+
+The corrected build passed verify, installation, Timeline navigation and moderntransition for seeds 1–11. The seed 7 year-8590 daylight street PNG matched the previous build byte for byte. The installed dusk view was inspected again. Other towns with several eligible pads can now select higher ground. The performance table above records the earlier runtime.
+
 ## Release decision
 
 Local acceptance passed. The installed crossing, port and tower views above were captured again after the repair. Require a clean review and successful macOS build and detection checks on the final PR commit. The change spans 48 source files, 17 asset files, six scripts and 372 review files. Its size and script changes exclude automatic merge. Verify the landed build before sign-off.

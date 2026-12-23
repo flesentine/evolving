@@ -21,6 +21,7 @@ struct ModernTower {
             // Prefer high ground for gravity supply on eligible pads. Preserve
             // radius and bearing order on ties rather than ranking by city size.
             var best: Self?
+            var bestLow = -Float.infinity // sampled ground elevation in world units
             for radius: Float in [105,125,145,165] {
                 for i in 0..<24 {
                     let angle = Float(i) * .pi / 12
@@ -42,7 +43,8 @@ struct ModernTower {
                         return a.y < high+38/m && simd_distance(P(a.x,a.z),p)*m < 22
                     }) { continue }
                     let depth = (high-low)*m+0.40
-                    if low > (best.map { $0.level - $0.depth + 0.22/m } ?? -Float.infinity) {
+                    if low > bestLow {
+                        bestLow = low
                         best = Self(town:town.id,centre:p,level:high+0.18/m,depth:depth,outline:area)
                     }
                 }
