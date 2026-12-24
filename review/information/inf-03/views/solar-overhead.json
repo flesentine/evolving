@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.28464231231000003,
+    0.041893114999999995,
+    -0.41238233122
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 10,
+  "precipitation": 0,
+  "provenance": "INF-03 solar-overhead",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.2886426,
+    0.016593115,
+    -0.40699738
+  ],
+  "width": 1440,
+  "year": 8610
+}

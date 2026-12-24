@@ -3,8 +3,9 @@ import simd
 enum ModernHomeCheck {
     private static let metres = RiverGraph.metresPerUnit
 
-    static func run(_ renderer: Renderer, near focus: SIMD2<Float>, shops: Bool = false, blocks: Bool = false) throws {
-        let ticket = blocks ? "MOD-05" : shops ? "MOD-04" : "MOD-03"
+    static func run(_ renderer: Renderer, near focus: SIMD2<Float>, shops: Bool = false, blocks: Bool = false,
+                    information: Bool = false) throws {
+        let ticket = information ? "INF-03" : blocks ? "MOD-05" : shops ? "MOD-04" : "MOD-03"
         let scene = renderer.scene
         let surfaces = [FieldSurface.Mask(mesh: scene.streetMesh), scene.activityRoads, scene.riverBankFootprint,
                         FieldSurface.Mask(mesh: scene.railMesh), FieldSurface.Mask(mesh: scene.fieldMesh),
@@ -13,7 +14,8 @@ enum ModernHomeCheck {
         let footprints = submitted.map {
             RiverPlacement.transformed(RiverPlacement.authoredBounds($0.path), by: $0.instance.model)
         }
-        let forms = blocks ? ModernFrontage.blocks : shops ? ModernFrontage.shops : ModernFrontage.homes
+        let forms = information ? ModernFrontage.informationHomes : blocks ? ModernFrontage.blocks : shops ? ModernFrontage.shops : ModernFrontage.homes
+        var gates: [SIMD2<Float>] = []
         for form in forms {
             let homes = submitted.indices.filter { submitted[$0].path == form.path }
             guard !homes.isEmpty,
@@ -36,6 +38,9 @@ enum ModernHomeCheck {
             let eaves: Float
             let half: Float
             switch form {
+            case .solar: (eaves, half) = (3, 3.25)
+            case .garden, .pair: (eaves, half) = (6, 3.8)
+            case .flats: (eaves, half) = (12, 3.8)
             case .walkup: (eaves, half) = (9, 4.2)
             case .balconyFlats: (eaves, half) = (15, 4.2)
             case .office: (eaves, half) = (21, 4.2)
@@ -49,6 +54,10 @@ enum ModernHomeCheck {
             for offset in stride(from: 0, to: mesh.indexCount, by: 3) {
                 let triangle = [indices[offset], indices[offset + 1], indices[offset + 2]]
                 let heights = triangle.map { vertices[Int($0)].position.y }
+                if information && form != .pair {
+                    if heights.allSatisfy({ abs($0 - eaves - 0.20) < 0.001 }) { roofIndices += triangle }
+                    continue
+                }
                 // Flat blocks have a 24 cm roof slab. Count its top, never the ceiling.
                 if form == .office || form == .balconyFlats {
                     if heights.allSatisfy({ abs($0 - eaves - 0.24) < 0.001 }) { roofIndices += triangle }
@@ -64,6 +73,17 @@ enum ModernHomeCheck {
                 .map { $0 / metres }
             guard roof.coversFootprint(interior) else {
                 throw SnapshotError.write("\(ticket) incomplete roof for \(form.rawValue)")
+            }
+            if form == .garden {
+                var top: [UInt32] = []
+                for offset in stride(from: 0, to: mesh.indexCount, by: 3) {
+                    let face = [indices[offset], indices[offset + 1], indices[offset + 2]]
+                    if face.allSatisfy({ abs(vertices[Int($0)].position.y - 8.97) < 0.001 }) { top += face }
+                }
+                let room: [SIMD2<Float>] = [SIMD2(-3.52, -2.53), SIMD2(0.88, -2.53),
+                                            SIMD2(0.88, 1.13), SIMD2(-3.52, 1.13)]
+                guard FieldSurface.Mask(vertices: roofVertices, indices: top).coversFootprint(room.map { $0 / metres })
+                else { throw SnapshotError.write("INF-03 incomplete garden penthouse roof") }
             }
             if shops || blocks {
                 // Local metres. Test the level pavement and the walkable volume
@@ -102,6 +122,7 @@ enum ModernHomeCheck {
                     }
                 }
                 for gate in thresholds {
+                    if information { gates.append((gate[0] + gate[1]) * 0.5) }
                     guard BronzeHome.foundationSamples(gate).allSatisfy({
                         abs(ground($0) - model.columns.3.y) <= 0.18 / metres
                     }) else { throw SnapshotError.write("\(ticket) inaccessible entrance") }
@@ -127,6 +148,20 @@ enum ModernHomeCheck {
             let front = simd_normalize(NeolithicPeople.xz(model.columns.2))
             print("PASS \(ticket) \(form.rawValue): \(homes.count) grounded, clear instances with continuous roof")
             print("\(ticket) \(form.rawValue) \(origin.x) \(origin.y) \(origin.z) \(front.x) \(front.y)")
+        }
+        if information {
+            let paths = renderer.modernLayout.links
+            let pavement = FieldSurface.Mask(mesh: scene.classicalPavingMesh)
+            guard paths.count == gates.count else { throw SnapshotError.write("INF-03 missing paths") }
+            for path in paths {
+                guard let gate = gates.firstIndex(where: { simd_distance($0, path.walk.a) < 0.001 / metres }),
+                      ModernNeighbourhood.connected(path, streets: surfaces[0], paving: pavement),
+                      !scene.riverField.intersectsFootprint(path.patch.outline),
+                      !scene.riverBankFootprint.intersectsFootprint(path.patch.outline)
+                else { throw SnapshotError.write("INF-03 disconnected or wet front path") }
+                gates.remove(at: gate)
+            }
+            print("PASS INF-03 \(paths.count) entrances connected to submitted streets")
         }
     }
 }

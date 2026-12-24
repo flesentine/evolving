@@ -1,6 +1,9 @@
 import simd
 
 enum ModernFrontage: String, CaseIterable {
+    case solar, pair, garden, flats
+    static let informationHomes: [Self] = [.solar, .pair, .garden, .flats]
+
     case terrace, semi, bungalow, detached
     case bakeryCafe = "bakery-cafe"
     case booksNews = "books-news"
@@ -14,7 +17,9 @@ enum ModernFrontage: String, CaseIterable {
     static let shops: [Self] = [.bakeryCafe, .booksNews, .chemistBarber]
 
     private static let metres = RiverGraph.metresPerUnit
-    var path: String { "variants/modern-" + rawValue }
+    var path: String {
+        (Self.informationHomes.contains(self) ? "variants/information-" : "variants/modern-") + rawValue
+    }
 
     struct Lot {
         let plot: Plot
@@ -44,6 +49,8 @@ enum ModernFrontage: String, CaseIterable {
     // Authored path centres in metres, at the garden gate or pavement edge.
     var doors: [Float] {
         switch self {
+        case .pair: return [-0.83, 0.83]
+        case .solar, .garden, .flats: return [0]
         case .terrace: return [-3.9, -0.8, 2.3]
         case .semi: return [-3.39, 3.39]
         case .bungalow, .walkup, .balconyFlats, .office: return [0]
@@ -64,7 +71,7 @@ enum ModernFrontage: String, CaseIterable {
 
     static func place(in geometry: inout CityBuilder.Geometry, scene: WorldScene,
                       site: inout BronzeLayout.Site, clearance: inout FieldSurface.Mask,
-                      layout: inout ModernNeighbourhood.Layout) {
+                      layout: inout ModernNeighbourhood.Layout, information: Bool = false) {
         // Keep each fallback plot occupied until its turn. Exclude only its own
         // original rectangle so a failed fit never costs a neighbour its house.
         var originals = FieldSurface.Mask()
@@ -94,12 +101,12 @@ enum ModernFrontage: String, CaseIterable {
             // Main-street flats can also carry shops below. Limit mixed-use
             // infill to one site per town, with residential fallback.
             let commercial = lot.plot.district == .commercial
-            var form = lot.choice(from: Self.homes)
+            var form = lot.choice(from: information ? Self.informationHomes : Self.homes)
             var fit = commercial ? nil : form.fit(lot, original: original, scene: scene, site: site,
                 streets: streets, originals: originals, excluding: own)
             let mixed = lot.plot.frontageRank <= 1 && !shopTowns.contains(lot.town)
                 && (fit == nil || lot.plot.frontageRank == 0)
-            if commercial || mixed {
+            if !information && (commercial || mixed) {
                 let preferred = lot.choice(from: Self.shops)
                 let least = Self.shops.map { shopCounts[$0, default: 0] }.min()!
                 if let shop = ([preferred] + Self.shops).first(where: { shopCounts[$0, default: 0] == least }),
@@ -112,7 +119,11 @@ enum ModernFrontage: String, CaseIterable {
                 }
             }
             guard let (model, outline, thresholds) = fit else {
-                remaining.append((path, lot, original, own))
+                if information {
+                    geometry.buildings[path, default: []].append(original)
+                } else {
+                    remaining.append((path, lot, original, own))
+                }
                 continue
             }
             var house = original
@@ -189,7 +200,7 @@ enum ModernFrontage: String, CaseIterable {
             (plot.center + (across + forward) * half, -forward),
             (plot.center - (across - forward) * half, -forward),
         ]
-        if Self.shops.contains(self) || Self.blocks.contains(self) {
+        if Self.shops.contains(self) || Self.blocks.contains(self) || Self.informationHomes.contains(self) {
             // Corner buildings can face either street. Try both sides of the block
             // before declining a tight site, without reducing any clearance.
             for side in [forward, -forward, across, -across] {

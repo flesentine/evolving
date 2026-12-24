@@ -590,7 +590,9 @@ enum CityBuilder {
                     geometry.renaissancePlots[asset.path, default: [:]][original.columns.3] =
                         RenaissanceHome.Lot(plot: slot, cell: cell)
                 }
-                if era == .modern, slot.podium == 0, slot.district == .residential || slot.district == .commercial {
+                if slot.podium == 0,
+                   (era == .modern && (slot.district == .residential || slot.district == .commercial))
+                    || (era == .information && slot.district == .residential) {
                     geometry.modernPlots[asset.path, default: [:]][original.columns.3] =
                         ModernFrontage.Lot(plot: slot, cell: cell, seed: seed, town: s.id, population: population)
                 }

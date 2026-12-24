@@ -1019,7 +1019,8 @@ final class Renderer: NSObject, MTKViewDelegate {
                                      color: streetStyle.color * 0.58,
                                      surface: RoadSurface.forStreet(simulation.era), clearance: clearance,
                                      draped: classical || simulation.era == .medieval
-                                         || simulation.era == .renaissance || industrialStreets || simulation.era == .modern,
+                                         || simulation.era == .renaissance || industrialStreets || simulation.era == .modern
+                                         || (simulation.era == .information && !showCorner),
                                      drapedLineIndices: referenceStreets)
         } catch {
             NSLog("Evolving: street mesh failed — \(error)")
@@ -1587,6 +1588,17 @@ final class Renderer: NSObject, MTKViewDelegate {
         } else if towerFrame.count > 0 {
             towerFrame.update([],device:context.device)
             towerTank?.update([],device:context.device)
+        }
+        if simulation.era == .information && !showCorner {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                treeOrigins: trees.conifers + trees.broadleaves)
+            reserveRoadFurniture(in: &site)
+            site.solid.insert(classicalHomeClearance)
+            site.solid.insert(civicPaving.mask)
+            ModernFrontage.place(in: &geometry, scene: scene, site: &site, clearance: &classicalHomeClearance,
+                                 layout: &modernLayout, information: true)
+            for link in modernLayout.links { civicPaving.append(link.paving) }
         }
         do { try scene.rebuildClassicalPaving(civicPaving) }
         catch { NSLog("Evolving: Classical paving failed — \(error)") }
