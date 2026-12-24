@@ -95,6 +95,49 @@ enum RiverReview {
             print("PASS Pelorgate print shop and exact inherited manor submitted")
             print("Renaissance reference centre \(stage.centre.x) \(stage.centre.y) \(stage.centre.z), facing \(stage.forward.x) \(stage.forward.y)")
         }
+        if InformationReference.applies(seed: record.seed, year: record.year) {
+            guard let corner = renderer.informationReference, let tower = renderer.waterTower,
+                  let town = simulation.settlements.first(where: { $0.id == tower.town && $0.isAlive }),
+                  town.name == "Harimfell" else {
+                throw SnapshotError.write("INF-01 requires the Harimfell café and inherited tower")
+            }
+            var submitted = CityBuilder.Geometry()
+            _ = renderer.readSubmittedStaticInstances(into: &submitted)
+            let scene = renderer.scene
+            let (frame, tank) = tower.parts()
+            let expectedTower = frame + tank
+            let actualTower = renderer.submittedTower()
+            let shop = Array(submitted.boxes.suffix(corner.parts.count))
+            func matches(_ actual: [InstanceData], _ expected: [InstanceData]) -> Bool {
+                actual.count == expected.count && zip(actual, expected).allSatisfy {
+                    $0.model == $1.model && $0.color == $1.color && $0.material == $1.material
+                }
+            }
+            guard matches(actualTower, expectedTower), matches(shop, corner.parts), let slab = shop.first else {
+                throw SnapshotError.write("INF-01 submitted tower, apartments or café props differ")
+            }
+            let ground = RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: slab.model)
+            let top = slab.model.columns.3.y + slab.model.columns.1.y / 2
+            let base = slab.model.columns.3.y - slab.model.columns.1.y / 2
+            let tolerance = Float(0.001) / InformationReference.m // one millimetre
+            guard submitted.buildings.allSatisfy({ path, instances in
+                      let bounds = RiverPlacement.authoredBounds(path)
+                      return instances.allSatisfy {
+                          !RiverPlacement.rectanglesOverlap(ground, RiverPlacement.transformed(bounds, by: $0.model))
+                      }
+                  }),
+                  !scene.activityStreets.intersectsFootprint(ground),
+                  !scene.activityRoads.intersectsFootprint(ground),
+                  !scene.riverField.intersectsFootprint(ground, margin: 1/InformationReference.m),
+                  !scene.riverBankFootprint.intersectsFootprint(ground),
+                  corner.contacts.allSatisfy(scene.activityStreets.covers),
+                  BronzeHome.foundationSamples(ground).allSatisfy({
+                      (base...top+tolerance).contains(scene.renderedTerrainHeight(at: $0))
+                  }) else {
+                throw SnapshotError.write("INF-01 foundation or street clearance failed")
+            }
+            print("PASS INF-01 Harimfell: \(shop.count) submitted parts, street access, foundation, inherited tower")
+        }
         if ModernReference.applies(seed: record.seed, year: record.year) {
             guard let mill = renderer.modernIndustrial?.building else {
                 throw SnapshotError.write("MOD-01 missing inherited mill")

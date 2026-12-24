@@ -213,6 +213,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var industrialPeople: [IndustrialPeople.Routine] = []
     private(set) var industrialWharf: ClassicalWaterfront.Port?
     private(set) var industrialStation: IndustrialStation.Placement?
+    private(set) var informationReference: InformationReference?
     private(set) var modernReferenceStage: MedievalReference.Stage?
     private(set) var modernIndustrial: IndustrialInheritance.Retained?
     private var towerBoundary: (seed: UInt64, tower: ModernTower?)?
@@ -1004,9 +1005,12 @@ final class Renderer: NSObject, MTKViewDelegate {
         let streetStyle = Renderer.roadStyle(for: simulation.era)
         let industrialReviewMill = IndustrialReference.enabled && simulation.seed == 1 && simulation.year == 6210
             ? industrialRenaissanceLandmark?.mill : nil
-        let referenceStreets = industrialReviewMill.map {
-            IndustrialReference.streetIndices(geometry.streetLines, near: ($0.building[0] + $0.building[2]) * 0.5)
-        } ?? []
+        let showCorner = InformationReference.applies(seed: simulation.seed, year: simulation.year)
+        let referenceStreets = showCorner
+            ? IndustrialReference.streetIndices(geometry.streetLines, near: InformationReference.location)
+            : industrialReviewMill.map {
+                IndustrialReference.streetIndices(geometry.streetLines, near: ($0.building[0] + $0.building[2]) * 0.5)
+            } ?? []
         let industrialStreets = simulation.era == .industrial && industrialReviewMill == nil
         do {
             var clearance = classicalHomeClearance
@@ -1550,17 +1554,30 @@ final class Renderer: NSObject, MTKViewDelegate {
                 serviceWheels?.update(services.flatMap { $0.wheels() }, device: context.device)
             }
         }
+        informationReference = nil
         if simulation.era == .information, let tower = towerBoundary?.tower {
             let trees = renderedTreeOrigins()
             var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
                 treeOrigins: trees.conifers + trees.broadleaves)
             reserveRoadFurniture(in: &site)
-            ClassicalPaving.reserve(geometry, in: &site)
             site.solid.insert(scene.activityStreets)
             site.solid.insert(civicPaving.mask)
             site.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
             site.solid.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
-            if tower.eligible(livingSettlements, site: site) { waterTower = tower }
+            let referenceSite = showCorner ? site : nil
+            ClassicalPaving.reserve(geometry, in: &site)
+            if tower.eligible(livingSettlements, site: site) {
+                waterTower = tower
+                if var referenceSite {
+                    referenceSite.solid.insertFootprint(tower.outline)
+                    if let corner = InformationReference.plan(site: referenceSite, streets: scene.activityStreets,
+                                                               geometry: &geometry) {
+                        informationReference = corner
+                        geometry.boxes += corner.parts
+                        classicalHomeClearance.insertFootprint(corner.footprint)
+                    }
+                }
+            }
         }
         if let waterTower {
             classicalHomeClearance.insertFootprint(waterTower.outline)
@@ -3081,17 +3098,19 @@ final class Renderer: NSObject, MTKViewDelegate {
                     facing = walkAngle + (travelling ? 0 : Float.pi)
                 }
                 let x = position.x, z = position.y
-                guard neolithicReferenceStage?.containsStagedYard(position) != true else { continue }
-                let ground = isBronze
+                guard neolithicReferenceStage?.containsStagedYard(position) != true,
+                      informationReference?.contains(position) != true else { continue }
+                let compactPeople = isBronze || informationReference != nil
+                let ground = compactPeople
                     ? scene.activityStreets.height(at: position) ?? scene.renderedTerrainHeight(at: position)
                     : scene.terrain.interpolatedHeight(x: x, z: z)
                 guard ground > (isBronze ? 0.35 / RiverGraph.metresPerUnit : 0.006),
                       !scene.terrain.isWater(x: x, z: z),
                       scene.riverField.waterLevel(at: position) == nil else { continue }
 
-                let bob = abs(sin(time * 9 + h2 * 6)) * (isBronze ? 0.00005 : 0.00030)
+                let bob = abs(sin(time * 9 + h2 * 6)) * ((compactPeople ? 0.05 : 0.30) / RiverGraph.metresPerUnit)
                 let child = h3 < 0.15
-                let adultScale: Float = isBronze ? 1.75 / RiverGraph.metresPerUnit : 0.0044
+                let adultScale: Float = (compactPeople ? 1.75 : 4.4) / RiverGraph.metresPerUnit
                 let scale = adultScale * (0.92 + h * 0.16) * (child ? 0.72 : 1.0)
                 let coat = clothing[(si * 3 + k) % clothing.count]
 
@@ -3157,9 +3176,9 @@ final class Renderer: NSObject, MTKViewDelegate {
             let ground = max(scene.renderedTerrainHeight(at: p), scene.activityStreets.height(at: p) ?? 0)
             let metres = TownActivity.metres
             let isNeolithic = Era.at(reviewYear) == .neolithic
-            let scale: Float = (isNeolithic ? 1.45 : 4.4) / metres
+            let scale: Float = (isNeolithic ? 1.45 : (informationReference != nil ? 1.75 : 4.4)) / metres
             let coat = activity.kind.coat
-            let bob = abs(pose.stride) * ((isNeolithic ? 0.07 : 0.23) / metres)
+            let bob = abs(pose.stride) * ((isNeolithic || informationReference != nil ? 0.07 : 0.23) / metres)
             let base = translation(SIMD3(p.x, ground + bob, p.y)) * rotationY(pose.facing)
             let lean = activity.kind == .fieldwork ? 0.18 * pose.reach : 0
             let model = base * scaleMatrix(SIMD3(repeating: scale)) * rotationX(lean)
@@ -3257,7 +3276,8 @@ final class Renderer: NSObject, MTKViewDelegate {
                     let x = settlement.x + cos(angle) * radius
                     let z = settlement.z + sin(angle) * radius
                     let position = SIMD2(x, z)
-                    guard neolithicReferenceStage?.containsStagedYard(position) != true else { continue }
+                    guard neolithicReferenceStage?.containsStagedYard(position) != true,
+                          informationReference?.contains(position) != true else { continue }
                     let ground = scene.terrain.interpolatedHeight(x: x, z: z)
                     guard ground > 0.006, !scene.terrain.isWater(x: x, z: z),
                           scene.riverField.waterLevel(at: position) == nil
