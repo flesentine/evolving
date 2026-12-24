@@ -8,12 +8,17 @@ struct InformationReference {
     typealias V = SIMD3<Float>
     static let m = RiverGraph.metresPerUnit
 
-    static func applies(seed: UInt64, year: Float) -> Bool {
-        guard seed == 7, year == 8610 else { return false }
+    static let path = "variants/information-reference-cafe"
+    static var enabled: Bool {
         let env = ProcessInfo.processInfo.environment
         return env["EVOLVING_DEV"] == "1" && env["EVOLVING_INF01"] == "1"
     }
 
+    static func applies(seed: UInt64, year: Float) -> Bool {
+        seed == 7 && year == 8610 && enabled
+    }
+
+    let building: InstanceData
     let footprint: [P]
     let contacts: [P]
     let parts: [InstanceData]
@@ -64,14 +69,21 @@ struct InformationReference {
         let root =
             translation(centre) * rotationY(atan2(front.x, front.y))
             * scaleMatrix(V(repeating: 1 / m))
+        // The slab follows terrain. The Blender shell seats on its top at local y = 0.
+        guard let bounds = try? CivMesh.bounds(named: path + ".civmesh"),
+            abs(bounds.min.y) <= 0.001, // one millimetre in authored metres
+            max(abs(bounds.min.x), abs(bounds.max.x), abs(bounds.min.z), abs(bounds.max.z)) <= 4.2
+        else { return nil }
+        let building = InstanceData(model: root, color: SIMD4(1, 1, 1, 0), material: SIMD4(9, 0, 0, 0))
         geometry.buildings = block.buildings
+        geometry.buildings[path, default: []].append(building)
         return Self(
-            footprint: area, contacts: contacts,
+            building: building, footprint: area, contacts: contacts,
             parts: model(root, depth: (high - low) * m + 0.2))
     }
 
     private static let cream = V(0.91, 0.83, 0.65), wood = V(0.64, 0.29, 0.105)
-    private static let steel = V(0.055, 0.09, 0.12), glass = V(0.10, 0.155, 0.26)
+    private static let steel = V(0.055, 0.09, 0.12)
     private static let teal = V(0.02, 0.37, 0.34), leaf = V(0.17, 0.42, 0.10)
     private static let clay = V(0.68, 0.20, 0.09), gold = V(1, 0.57, 0.06)
     private typealias Figure = ModernLeisure.Figure
@@ -80,15 +92,7 @@ struct InformationReference {
         var f = Figure(root: root)
         // A continuous plinth supports both the shop and its outdoor tables.
         f.box(V(0, -depth / 2, 0), V(8.4, depth, 8.4), V(0.62, 0.57, 0.48))
-        f.box(V(-0.36, 1.65, -1.55), V(7.24, 3.3, 4.9), steel)
-        // Recessed glass behind the timber frame, with a separate apartment door.
-        for x: Float in [-3.24, -1.84, -0.44, 0.96, 2.36] {
-            f.box(V(x, 1.34, 0.93), V(1.29, 2.46, 0.09), x == -3.24 ? wood : glass)
-            f.box(V(x - 0.67, 1.31, 1), V(0.09, 2.62, 0.16), wood)
-            f.box(V(x, 2.12, 1), V(1.32, 0.06, 0.09), steel)
-        }
-        // Glazed café entrance and a menu board beside the apartment door.
-        f.box(V(-0.44, 2.52, 1.02), V(1.32, 0.09, 0.1), wood)
+        // Menu and handles on the authored shopfront.
         f.box(V(-1.87, 1.38, 1.03), V(0.78, 1.02, 0.08), wood)
         f.box(V(-1.87, 1.38, 1.08), V(0.7, 0.92, 0.04), steel)
         for i in 0..<5 {
@@ -96,10 +100,6 @@ struct InformationReference {
         }
         for x: Float in [-2.85, -0.89] {
             f.box(V(x, 1.03, 1.03), V(0.04, 0.5, 0.07), cream)
-        }
-        for z: Float in [-3.37, -2.16, -0.95, 0.26] {
-            f.box(V(3.28, 1.3, z), V(0.07, 2.38, 1.14), glass)
-            f.box(V(3.35, 1.27, z - 0.64), V(0.16, 2.54, 0.09), wood)
         }
         // Sloped canvas, striped valance and projecting cup sign.
         for i in 0..<15 {
@@ -113,49 +113,16 @@ struct InformationReference {
         f.box(V(3.69, 2.44, 0.93), V(0.35, 0.23, 0.06), cream)
         f.box(V(3.9, 2.46, 0.93), V(0.14, 0.12, 0.04), cream)
         f.box(V(3.72, 2.27, 0.93), V(0.55, 0.045, 0.05), cream)
-        apartments(&f)
-        terrace(&f)
-        return f.parts + patrons(root)
-    }
-
-    private static func apartments(_ f: inout Figure) {
-        f.box(V(-0.38, 6.3, -1.6), V(7.2, 6, 4.8), cream)
-        f.box(V(-3.27, 6.45, -1.51), V(1.5, 6.5, 5.12), clay)
+        // Balcony and roof planters share the terrace palette.
         for y: Float in [3.3, 6.3] {
-            f.box(V(0.67, y, -1.03), V(6.55, 0.21, 6.12), cream)
-            f.box(V(-3.27, y + 1.54, 1.08), V(0.73, 1.48, 0.12), steel)
-            for x: Float in [-1.78, -0.39, 1, 2.39] {
-                f.box(V(x, y + 1.32, 0.83), V(1.34, 2.34, 0.11), glass)
-                f.box(V(x + 0.23, y + 1.32, 0.91), V(0.055, 2.34, 0.08), steel)
-            }
-            for z: Float in [-2.89, -0.75] {
-                f.box(V(3.25, y + 1.46, z), V(0.12, 1.91, 1.61), glass)
-            }
-            for i in 0..<6 {
-                let x = (y < 5 ? 1.76 : -2.36) + Float(i) * 0.24
-                f.box(V(x, y + 1.5, 1.63), V(0.11, 2.82, 0.31), wood)
-            }
-            for rail: Float in [0.23, 0.99] {
-                f.box(V(0.67, y + rail, 1.97), V(6.51, 0.055, 0.055), steel)
-                f.box(V(3.9, y + rail, -1.04), V(0.055, 0.055, 6.02), steel)
-            }
-            for i in 0...8 {
-                f.box(V(-2.54 + Float(i) * 0.805, y + 0.56, 1.97), V(0.04, 0.91, 0.04), steel)
-                f.box(V(3.9, y + 0.56, 1.97 - Float(i) * 0.75), V(0.04, 0.91, 0.04), steel)
-            }
             let x: Float = y < 5 ? -1.73 : 2.48
             f.box(V(x, y + 0.28, 1.55), V(1.32, 0.36, 0.48), steel)
             f.box(V(x, y + 0.61, 1.55), V(1.23, 0.4, 0.42), leaf)
         }
-        f.box(V(0, 9.32, -1), V(8.18, 0.23, 6.35), cream)
-        f.box(V(0, 9.47, -1), V(7.86, 0.10, 6.04), steel)
-        f.box(V(-2.72, 10.03, -2.83), V(2.15, 1.1, 2.08), clay)
-        for x: Float in [-0.64, 1.02, 2.68] {
-            f.box(V(x, 9.82, -2.43), V(1.55, 0.10, 2.52), glass, 0.23)
-            f.box(V(x, 9.76, -3.42), V(1.25, 0.51, 0.12), steel)
-        }
         f.box(V(0, 9.69, 1.62), V(7.6, 0.38, 0.72), wood)
         f.box(V(0, 9.99, 1.62), V(7.49, 0.35, 0.65), leaf)
+        terrace(&f)
+        return f.parts + patrons(root)
     }
 
     private static func terrace(_ f: inout Figure) {

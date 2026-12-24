@@ -113,14 +113,20 @@ enum RiverReview {
                     $0.model == $1.model && $0.color == $1.color && $0.material == $1.material
                 }
             }
-            guard matches(actualTower, expectedTower), matches(shop, corner.parts), let slab = shop.first else {
+            let shell = submitted.buildings[InformationReference.path, default: []]
+            guard matches(shell, [corner.building]), matches(actualTower, expectedTower),
+                  matches(shop, corner.parts), let slab = shop.first else {
                 throw SnapshotError.write("INF-01 submitted tower, apartments or café props differ")
             }
             let ground = RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: slab.model)
             let top = slab.model.columns.3.y + slab.model.columns.1.y / 2
             let base = slab.model.columns.3.y - slab.model.columns.1.y / 2
             let tolerance = Float(0.001) / InformationReference.m // one millimetre
-            guard submitted.buildings.allSatisfy({ path, instances in
+            let mesh = try CivMesh.bounds(named: InformationReference.path + ".civmesh")
+            let foot = (shell[0].model * SIMD4(0, mesh.min.y, 0, 1)).y
+            guard abs(foot - top) <= tolerance,
+                  submitted.buildings.allSatisfy({ path, instances in
+                      if path == InformationReference.path { return true }
                       let bounds = RiverPlacement.authoredBounds(path)
                       return instances.allSatisfy {
                           !RiverPlacement.rectanglesOverlap(ground, RiverPlacement.transformed(bounds, by: $0.model))
@@ -136,7 +142,7 @@ enum RiverReview {
                   }) else {
                 throw SnapshotError.write("INF-01 foundation or street clearance failed")
             }
-            print("PASS INF-01 Harimfell: \(shop.count) submitted parts, street access, foundation, inherited tower")
+            print("PASS INF-01 Harimfell: INF-02 café mesh, \(shop.count) submitted parts, street access, foundation, inherited tower")
         }
         if ModernReference.applies(seed: record.seed, year: record.year) {
             guard let mill = renderer.modernIndustrial?.building else {
