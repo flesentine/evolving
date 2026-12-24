@@ -46,3 +46,9 @@ Seeds 1–11 at year 8610 passed the three combined frontage checks with 119 tow
 The release executable reproduced all 119 development tower positions and facing directions. The near view submitted one detailed and 18 distant towers. The far view submitted 19 distant towers. The two skyline views switched from two detailed towers to none. All 11 camera pairs had identical saved view records.
 
 Build, verification, installation and seed 7 year 8610 determinism passed. The Modern shop, Harimfell café and Modern transition checks passed. The installed saver, Player, Companion and Timeline bundles matched the build. Player and Timeline initialized Metal and the Timeline navigation check passed. The comparison images above are native headless renders.
+
+## Installed Timeline — Pass
+
+The installed Timeline bundle matched the build for `1f6289d`. All five windows opened at seed 7, year 8610. Visual comparison against the corresponding native renders confirmed the skyline, stepped profiles, rooftop equipment, glazing and paved doorway. The app adds controls and frames the scene at its own window aspect ratio. The native navigation check passed. Pedestrian scale remains separate work under INF-17.
+
+[Skyline](installed-skyline.jpg) · [Spire](installed-spire.jpg) · [Terraces](installed-terraces.jpg) · [Twins](installed-twins.jpg) · [Entrance](installed-entrance.jpg)
