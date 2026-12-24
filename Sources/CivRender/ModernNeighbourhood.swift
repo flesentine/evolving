@@ -35,7 +35,7 @@ enum ModernNeighbourhood {
     // Stop the strip inside a real street face, then trim it to the carriageway.
     static func connect(_ thresholds: [[Point]], form: ModernFrontage,
                         scene: WorldScene, site: BronzeLayout.Site, streets: FieldSurface.Mask,
-                        originals: FieldSurface.Mask, own: Range<Int>) -> [Link]? {
+                        originals: FieldSurface.Mask, own: Range<Int>, shopLevel: Float?) -> [Link]? {
         var result: [Link] = []
         for gate in thresholds {
             let start = (gate[0] + gate[1]) * 0.5
@@ -55,9 +55,21 @@ enum ModernNeighbourhood {
                               !originals.intersectsFootprint(outline, excluding: own),
                               !result.contains(where: { RiverPlacement.rectanglesOverlap(outline, $0.patch.outline) })
                         else { break }
-                        let paving = ClassicalPaving.drape([patch], scene: scene, streets: streets)
+                        var paving = ClassicalPaving.drape([patch], scene: scene, streets: streets)
+                        if let shopLevel {
+                            // Ease into the first 0.8 m of path. A terrain edge
+                            // can split a face arbitrarily close to the slab,
+                            // so grade the whole approach, not just its seam.
+                            let run = Float(0.8) / metres
+                            for i in paving.vertices.indices {
+                                let p = paving.vertices[i].position
+                                let depth = simd_dot(Point(p.x, p.z) - start, front)
+                                let weight = max(0, min(1, 1 - depth / run))
+                                paving.vertices[i].position.y += (shopLevel - p.y) * weight
+                            }
+                        }
                         let link = Link(walk: .init(a: start, b: end), side: side, width: width,
-                                        patch: patch, paving: paving, shop: ModernFrontage.shops.contains(form))
+                                        patch: patch, paving: paving, shop: form.isInformationShop || ModernFrontage.shops.contains(form))
                         if connected(link, streets: streets, paving: paving.mask) {
                             result.append(link)
                             break search

@@ -187,6 +187,9 @@ enum RiverReview {
         if ProcessInfo.processInfo.environment["EVOLVING_MOD04_CHECK"] == "1" {
             try ModernHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]), shops: true)
         }
+        if ProcessInfo.processInfo.environment["EVOLVING_INF04_CHECK"] == "1" {
+            try ModernHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]), shops: true, information: true)
+        }
         if ProcessInfo.processInfo.environment["EVOLVING_INF03_CHECK"] == "1" {
             try ModernHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]), information: true)
         }

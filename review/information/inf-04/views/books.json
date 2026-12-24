@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.289243811468,
+    0.031645898,
+    0.23650878816720003
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 10,
+  "precipitation": 0,
+  "provenance": "INF-04 books",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.30021089887999997,
+    0.023747898,
+    0.25081316179200003
+  ],
+  "width": 1440,
+  "year": 8610
+}

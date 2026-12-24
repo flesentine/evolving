@@ -5,7 +5,7 @@ enum ModernHomeCheck {
 
     static func run(_ renderer: Renderer, near focus: SIMD2<Float>, shops: Bool = false, blocks: Bool = false,
                     information: Bool = false) throws {
-        let ticket = information ? "INF-03" : blocks ? "MOD-05" : shops ? "MOD-04" : "MOD-03"
+        let ticket = information ? (shops ? "INF-04" : "INF-03") : blocks ? "MOD-05" : shops ? "MOD-04" : "MOD-03"
         let scene = renderer.scene
         let surfaces = [FieldSurface.Mask(mesh: scene.streetMesh), scene.activityRoads, scene.riverBankFootprint,
                         FieldSurface.Mask(mesh: scene.railMesh), FieldSurface.Mask(mesh: scene.fieldMesh),
@@ -14,8 +14,10 @@ enum ModernHomeCheck {
         let footprints = submitted.map {
             RiverPlacement.transformed(RiverPlacement.authoredBounds($0.path), by: $0.instance.model)
         }
-        let forms = information ? ModernFrontage.informationHomes : blocks ? ModernFrontage.blocks : shops ? ModernFrontage.shops : ModernFrontage.homes
-        var gates: [SIMD2<Float>] = []
+        let forms = information
+            ? (shops ? ModernFrontage.informationShops : ModernFrontage.informationHomes)
+            : (blocks ? ModernFrontage.blocks : shops ? ModernFrontage.shops : ModernFrontage.homes)
+        var gates: [(point: SIMD2<Float>, level: Float)] = []
         for form in forms {
             let homes = submitted.indices.filter { submitted[$0].path == form.path }
             guard !homes.isEmpty,
@@ -38,6 +40,9 @@ enum ModernHomeCheck {
             let eaves: Float
             let half: Float
             switch form {
+            case .espresso: (eaves, half) = (9.5, 3.7)
+            case .produce: (eaves, half) = (6.5, 3.7)
+            case .books: (eaves, half) = (12.5, 3.7)
             case .solar: (eaves, half) = (3, 3.25)
             case .garden, .pair: (eaves, half) = (6, 3.8)
             case .flats: (eaves, half) = (12, 3.8)
@@ -98,9 +103,17 @@ enum ModernHomeCheck {
                 }
                 let paving = FieldSurface.Mask(vertices: roofVertices, indices: slab)
                 let blocked = FieldSurface.Mask(vertices: roofVertices, indices: obstacles)
+                if form.isInformationShop {
+                    let lane: [SIMD2<Float>] = [SIMD2(-3.98, 3.79), SIMD2(3.98, 3.79),
+                                                SIMD2(3.98, 4.79), SIMD2(-3.98, 4.79)]
+                    let strip = lane.map { $0 / metres }
+                    guard paving.coversFootprint(strip), !blocked.intersectsFootprint(strip) else {
+                        throw SnapshotError.write("INF-04 obstructed pavement across \(form.rawValue)")
+                    }
+                }
                 for x in form.doors {
                     let start: Float = blocks ? 3.18 : 2.77
-                    let end: Float = blocks ? 4.29 : 4.39
+                    let end: Float = form.isInformationShop ? 4.79 : (blocks ? 4.29 : 4.39)
                     let lane = [SIMD2(x - 0.55, start), SIMD2(x + 0.55, start),
                                 SIMD2(x + 0.55, end), SIMD2(x - 0.55, end)].map { $0 / metres }
                     guard paving.coversFootprint(lane), !blocked.intersectsFootprint(lane) else {
@@ -122,7 +135,7 @@ enum ModernHomeCheck {
                     }
                 }
                 for gate in thresholds {
-                    if information { gates.append((gate[0] + gate[1]) * 0.5) }
+                    if information { gates.append(((gate[0] + gate[1]) * 0.5, model.columns.3.y + 0.04 / metres)) }
                     guard BronzeHome.foundationSamples(gate).allSatisfy({
                         abs(ground($0) - model.columns.3.y) <= 0.18 / metres
                     }) else { throw SnapshotError.write("\(ticket) inaccessible entrance") }
@@ -150,18 +163,27 @@ enum ModernHomeCheck {
             print("\(ticket) \(form.rawValue) \(origin.x) \(origin.y) \(origin.z) \(front.x) \(front.y)")
         }
         if information {
-            let paths = renderer.modernLayout.links
+            let paths = renderer.modernLayout.links.filter { $0.shop == shops }
             let pavement = FieldSurface.Mask(mesh: scene.classicalPavingMesh)
-            guard paths.count == gates.count else { throw SnapshotError.write("INF-03 missing paths") }
+            guard paths.count == gates.count else { throw SnapshotError.write("\(ticket) missing paths") }
             for path in paths {
-                guard let gate = gates.firstIndex(where: { simd_distance($0, path.walk.a) < 0.001 / metres }),
+                guard let gate = gates.firstIndex(where: { simd_distance($0.point, path.walk.a) < 0.001 / metres }),
                       ModernNeighbourhood.connected(path, streets: surfaces[0], paving: pavement),
                       !scene.riverField.intersectsFootprint(path.patch.outline),
                       !scene.riverBankFootprint.intersectsFootprint(path.patch.outline)
-                else { throw SnapshotError.write("INF-03 disconnected or wet front path") }
+                else { throw SnapshotError.write("\(ticket) disconnected or wet front path") }
+                if shops {
+                    let forward = simd_normalize(path.walk.b - path.walk.a)
+                    for offset: Float in [-0.4, 0, 0.4] {
+                        let point = path.walk.a + (path.side * offset + forward * 0.002) / metres
+                        guard let y = pavement.height(at: point), abs(y - gates[gate].level) <= 0.002 / metres else {
+                            throw SnapshotError.write("INF-04 pavement step at \(point) exceeds 2 mm")
+                        }
+                    }
+                }
                 gates.remove(at: gate)
             }
-            print("PASS INF-03 \(paths.count) entrances connected to submitted streets")
+            print("PASS \(ticket) \(paths.count) entrances connected to submitted streets")
         }
     }
 }
