@@ -1,0 +1,24 @@
+{
+  "animationTime": 20.4978,
+  "eye": [
+    -0.011287251238996807,
+    0.080424012,
+    -0.24783285752431766
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-13 circuit, seed 5 at 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    0.008712752384902878,
+    0.07242401200000001,
+    -0.2238328605442341
+  ],
+  "width": 1440,
+  "year": 7800
+}

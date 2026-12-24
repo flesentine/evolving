@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    -0.0328749689523829,
+    0.054021265,
+    -0.10647389337107083
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-16 school-high, seed 9, year 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 9,
+  "snow": false,
+  "target": [
+    -0.03355204056753863,
+    0.020021265,
+    -0.09620055048630588
+  ],
+  "width": 1440,
+  "year": 7800
+}

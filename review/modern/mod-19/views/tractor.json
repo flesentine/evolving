@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    0.25970269999999995,
+    0.01949028,
+    -0.08149798999999999
+  ],
+  "fov": 31,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-19 tractor, seed 9, year 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 9,
+  "snow": false,
+  "target": [
+    0.2529027,
+    0.01704028,
+    -0.08989799
+  ],
+  "width": 1440,
+  "year": 7800
+}

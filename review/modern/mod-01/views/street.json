@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.10209824875000001,
+    0.025696324,
+    0.24878685189
+  ],
+  "fov": 51,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-01 Coranwick street",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.08775624122,
+    0.021696324000000003,
+    0.25566557632299997
+  ],
+  "width": 1440,
+  "year": 7410
+}

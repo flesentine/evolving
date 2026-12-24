@@ -79,6 +79,7 @@ final class WorldScene {
     private(set) var activityFields = FieldSurface.Mask()
     private(set) var roadBridges: [RoadBridge.Crossing] = []
     private(set) var unbridgedRoadPoints: [SIMD2<Float>] = []
+    private(set) var motorRoads: [ModernTraffic.Road] = []
     private(set) var bridgeDrivePaths: [Int: RoadBridge.DrivePath] = [:]
 
     let device: MTLDevice
@@ -187,8 +188,11 @@ final class WorldScene {
         let medievalPaths = MedievalHome.allCases.map(\.path) + MedievalParish.paths + medievalProps
         var referencePaths = NeolithicReference.paths + ClassicalReference.paths + [RenaissanceReference.shopPath]
         if IndustrialReference.enabled { referencePaths.append(IndustrialReference.path) }
+        if ModernReference.enabled { referencePaths.append(ModernReference.path) }
         let renaissancePaths = RenaissanceHome.allCases.map(\.path) + RenaissanceProps.Kind.allCases.map(\.path)
         let industrialPaths = IndustrialHome.allCases.map(\.path) + IndustrialWorks.allCases.map(\.path)
+        referencePaths += ModernVehicle.allCases.map(\.path)
+        referencePaths += ModernFrontage.allCases.map(\.path)
         for path in BuildingCatalog.allPaths + referencePaths + medievalPaths + renaissancePaths + industrialPaths {
             guard let asset = try? CivMesh.load(named: path + ".civmesh"),
                   let mesh = try? Mesh(device: context.device,
@@ -640,6 +644,7 @@ final class WorldScene {
         roadBridges = roads.crossings
         unbridgedRoadPoints = roads.unbridged
         bridgeDrivePaths = roads.drivePaths
+        motorRoads = roads.motorRoads
     }
 
     func bronzeRoadFootprint(for simulation: Simulation) -> FieldSurface.Mask {
@@ -653,12 +658,13 @@ final class WorldScene {
     private func roadGeometry(_ segments: [RoadBuilder.Segment], color: SIMD3<Float>, bridgeColor: SIMD3<Float>,
                               marking: SIMD3<Float>?, width: Float, surface: RoadSurface, bridge: BridgeStyle)
         -> (vertices: [Vertex], indices: [UInt32], crossings: [RoadBridge.Crossing],
-            unbridged: [SIMD2<Float>], drivePaths: [Int: RoadBridge.DrivePath]) {
+            unbridged: [SIMD2<Float>], drivePaths: [Int: RoadBridge.DrivePath], motorRoads: [ModernTraffic.Road]) {
         var vertices: [Vertex] = []
         var indices: [UInt32] = []
         var crossings: [RoadBridge.Crossing] = []
         var unbridged: [SIMD2<Float>] = []
         var drivePaths: [Int: RoadBridge.DrivePath] = [:]
+        var motorRoads: [ModernTraffic.Road] = []
 
         for (segmentID, segment) in segments.enumerated() {
             var path = resample(segment)
@@ -728,15 +734,24 @@ final class WorldScene {
                 }
                 crossings += RoadBridge.append(plan, roadBase: roadBase, half: half, style: bridge,
                                                color: bridgeColor, scene: self, vertices: &vertices, indices: &indices)
-                unbridged += plan.wetStrips.filter { i in
+                let gaps = plan.wetStrips.filter { i in
                     !plan.spans.contains { $0.rows.contains(i) && $0.rows.contains(i + 1) }
-                }.map { (path[$0] + path[$0 + 1]) * 0.5 }
+                }
+                unbridged += gaps.map { (path[$0] + path[$0 + 1]) * 0.5 }
+                if surface == .asphalt && gaps.isEmpty {
+                    let metres = RiverGraph.metresPerUnit
+                    let decks = plan.spans.map { span in
+                        (plan.rows[span.rows.lowerBound].distance * metres)...(plan.rows[span.rows.upperBound].distance * metres)
+                    }
+                    let key = UInt64(UInt32(bitPattern: segment.from)) << 32 | UInt64(UInt32(bitPattern: segment.to))
+                    motorRoads.append(.init(key: key, rows: plan.rows, halfWidth: half * metres, decks: decks))
+                }
             } else {
                 appendFords(path, color: bridgeColor, halfWidth: half, into: &vertices, indices: &indices)
             }
         }
 
-        return indices.isEmpty ? ([], [], [], [], [:]) : (vertices, indices, crossings, unbridged, drivePaths)
+        return indices.isEmpty ? ([], [], [], [], [:], []) : (vertices, indices, crossings, unbridged, drivePaths, motorRoads)
     }
 
     /// A cambered five-vertex ribbon: shoulders, wheel tracks and a raised
@@ -861,13 +876,13 @@ final class WorldScene {
         activityStreets.insert(vertices: paving.vertices, indices: paving.indices)
     }
 
-    func clipIndustrialStreets(around buildings: FieldSurface.Mask) throws {
+    func cutStreets(around buildings: FieldSurface.Mask, inlay: SIMD4<Float>? = nil) throws {
         guard let mesh = streetMesh, let buffer = mesh.indexBuffer else { return }
         let vertices = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
         let indices = buffer.contents().assumingMemoryBound(to: UInt32.self)
         var clippedVertices = Array(UnsafeBufferPointer(start: vertices, count: mesh.vertexCount))
         var clippedIndices = Array(UnsafeBufferPointer(start: indices, count: mesh.indexCount))
-        FieldSurface.exclude(buildings, from: &clippedVertices, indices: &clippedIndices)
+        FieldSurface.exclude(buildings, from: &clippedVertices, indices: &clippedIndices, inlay: inlay)
         streetMesh = clippedIndices.isEmpty ? nil : try Mesh(device: device, vertices: clippedVertices,
                                                              indices: clippedIndices)
         activityStreets = FieldSurface.Mask(mesh: streetMesh)

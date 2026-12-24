@@ -1,0 +1,24 @@
+{
+  "animationTime": 19.4,
+  "eye": [
+    -0.083597159328,
+    0.03677972,
+    0.187920684992
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-09 bridge, seed 7 at 7410",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.09628266,
+    0.024859720000000002,
+    0.18516299
+  ],
+  "width": 1440,
+  "year": 7410
+}

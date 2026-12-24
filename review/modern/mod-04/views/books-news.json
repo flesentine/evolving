@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.04223151394,
+    0.038085388000000005,
+    0.10974741831
+  ],
+  "fov": 51,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-04 seed 7 high street, books-news",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.0429333541,
+    0.030935388,
+    0.12319202443999999
+  ],
+  "width": 1440,
+  "year": 7410
+}

@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.01332620312,
+    0.030929516999999997,
+    -0.21024394154
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-06 seed 7, park",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.017909002,
+    0.021929517,
+    -0.20224407
+  ],
+  "width": 1440,
+  "year": 7410
+}

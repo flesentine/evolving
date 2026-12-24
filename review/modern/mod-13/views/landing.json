@@ -1,0 +1,24 @@
+{
+  "animationTime": 63.1411,
+  "eye": [
+    0.08271279028485369,
+    0.040424012,
+    0.027167128282075244
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-13 landing, seed 5 at 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    0.06471279300277845,
+    0.036424012000000006,
+    0.045167131
+  ],
+  "width": 1440,
+  "year": 7800
+}

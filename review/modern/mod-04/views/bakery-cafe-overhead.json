@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.0908754627,
+    0.0583142,
+    0.01979810408
+  ],
+  "fov": 51,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-04 seed 7 commercial plot, bakery-cafe-overhead",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.09582003545000001,
+    0.0333142,
+    0.019055675680000002
+  ],
+  "width": 1440,
+  "year": 7410
+}

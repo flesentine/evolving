@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    0.15583333614460343,
+    0.019969841000000002,
+    0.2533341845662754
+  ],
+  "fov": 33,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-17 freight, seed 9, year 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 9,
+  "snow": false,
+  "target": [
+    0.15574022,
+    0.017869841,
+    0.2601431
+  ],
+  "width": 1440,
+  "year": 7800
+}

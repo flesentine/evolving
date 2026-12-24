@@ -95,8 +95,51 @@ enum RiverReview {
             print("PASS Pelorgate print shop and exact inherited manor submitted")
             print("Renaissance reference centre \(stage.centre.x) \(stage.centre.y) \(stage.centre.z), facing \(stage.forward.x) \(stage.forward.y)")
         }
+        if ModernReference.applies(seed: record.seed, year: record.year) {
+            guard let mill = renderer.modernIndustrial?.building else {
+                throw SnapshotError.write("MOD-01 missing inherited mill")
+            }
+            guard let stage = renderer.modernReferenceStage, let drive = stage.driveway else {
+                throw SnapshotError.write("MOD-01 could not fit the Coranwick street")
+            }
+            var submitted = CityBuilder.Geometry()
+            _ = renderer.readSubmittedStaticInstances(into: &submitted)
+            let scene = renderer.scene
+            let path = ModernReference.path
+            let lot = RiverPlacement.transformed(RiverPlacement.authoredBounds(path), by: stage.shop.model)
+            let bounds = try CivMesh.bounds(named: path + ".civmesh")
+            let base = (stage.shop.model * SIMD4(0, bounds.min.y, 0, 1)).y
+            guard ClassicalPaving.connected(drive, on: [scene.activityStreets]),
+                  submitted.buildings[path, default: []].map({ $0.model }) == [stage.shop.model],
+                  submitted.buildings[mill.path, default: []].contains(where: { $0.model == mill.instance.model }),
+                  stage.worker.allSatisfy({ part in submitted.boxes.contains(where: { $0.model == part.model }) }),
+                  !scene.riverField.intersectsFootprint(lot), !scene.riverBankFootprint.intersectsFootprint(lot),
+                  BronzeHome.foundationSamples(lot).allSatisfy({ scene.renderedTerrainHeight(at: $0) >= base }),
+                  ClassicalPaving.connected(stage.approach, on: [scene.activityStreets]) else {
+                throw SnapshotError.write("MOD-01 submitted frontage, mill, worker, ground or access failed")
+            }
+            print("PASS MOD-01 centre \(stage.centre), facing \(stage.forward)")
+        }
         if IndustrialReference.enabled && record.seed == 1 && record.year == 6210 {
             try checkIndustrialReference(renderer)
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_MOD08_CHECK"] == "1" {
+            try ModernVehicleCheck.run(renderer)
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_MOD07_CHECK"] == "1" {
+            try ModernStreetCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]))
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_MOD06_CHECK"] == "1" {
+            try ModernNeighbourhoodCheck.run(renderer)
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_MOD05_CHECK"] == "1" {
+            try ModernHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]), blocks: true)
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_MOD04_CHECK"] == "1" {
+            try ModernHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]), shops: true)
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_MOD03_CHECK"] == "1" {
+            try ModernHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]))
         }
         if ProcessInfo.processInfo.environment["EVOLVING_IND03_CHECK"] == "1" {
             try IndustrialHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]))
@@ -167,6 +210,43 @@ enum RiverReview {
             }
             if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_IND07_CHECK"] == "1" {
                 try IndustrialTrainCheck.run(renderer, time: record.animationTime)
+            }
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD09_CHECK"] == "1"
+                || ProcessInfo.processInfo.environment["EVOLVING_MOD10_CHECK"] == "1" {
+                try ModernTrafficCheck.run(renderer, time: record.animationTime)
+            }
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD12_CHECK"] == "1" {
+                try ModernPortCheck.run(renderer, time: record.animationTime)
+            } else if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD12_EXPECT_EMPTY"] == "1" {
+                try ModernPortCheck.checkOmitted(renderer)
+            }
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD11_CHECK"] == "1" {
+                try ModernRailCheck.run(renderer, time: record.animationTime)
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD20_CHECK"] {
+                try ModernStreetCheck.lights(renderer, empty: check == "empty")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD19_CHECK"] {
+                try ModernFarmCheck.run(renderer,time:record.animationTime,empty:check == "empty")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD18_CHECK"] {
+                try ModernLeisureCheck.run(renderer,time:record.animationTime,empty:check == "empty")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD17_CHECK"] {
+                try ModernPeopleCheck.run(renderer, time: record.animationTime, empty: check == "empty")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD16_CHECK"] {
+                try ModernServicesCheck.run(renderer, mode: check)
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD15_CHECK"] {
+                try ModernPowerCheck.run(renderer, expectEmpty: check == "empty")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD14_CHECK"] {
+                try ModernFactoryCheck.run(renderer, time: record.animationTime, expectEmpty: check == "empty")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD13_CHECK"],
+               check == "1" || check == "empty" {
+                try ModernAirportCheck.run(renderer, time: record.animationTime, expectEmpty: check == "empty")
             }
             try verifyCapture(record, renderer: renderer)
             print("wrote \(output.path)")

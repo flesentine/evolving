@@ -1,0 +1,24 @@
+{
+  "animationTime": 17,
+  "eye": [
+    0.7308466249600001,
+    0.006,
+    0.20659836652
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-12 coaster, seed 8 at 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 8,
+  "snow": false,
+  "target": [
+    0.7221503767,
+    0.0015,
+    0.22200535358
+  ],
+  "width": 1440,
+  "year": 7800
+}

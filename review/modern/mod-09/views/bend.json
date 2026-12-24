@@ -1,0 +1,24 @@
+{
+  "animationTime": 12.2,
+  "eye": [
+    -0.1843556515472,
+    0.036286923,
+    0.1792150912016
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-09 bend, seed 7 at 7410",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.19561535,
+    0.020846923,
+    0.1874792
+  ],
+  "width": 1440,
+  "year": 7410
+}

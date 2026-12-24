@@ -15,6 +15,7 @@ enum MedievalReference {
         let centre: SIMD3<Float>
         let forward: SIMD2<Float>
         let approach: BronzeLayout.Walk
+        var driveway: BronzeLayout.Walk? = nil
         let shop: InstanceData
         let worker: [InstanceData]
     }
@@ -23,15 +24,17 @@ enum MedievalReference {
                       path: String = shopPath, near landmark: SIMD2<Float>? = nil,
                       reservations: [[SIMD2<Float>]] = [], treeOrigins: [SIMD4<Float>] = []) -> Stage? {
         guard scene.buildingMeshes.contains(where: { $0.path == path }) else { return nil }
-        let industrial = path == IndustrialReference.path
-        let halfWidth: Float = industrial ? 6.55 : 3.1
-        let doorX: Float = industrial ? 4.15 : 0
-        let maximumGradeSpan: Float = industrial ? 1.25 : 0.55
-        let step: Float = industrial ? 1 : 2
+        // The two mill streets share a 13.1 m lot and the same shop threshold.
+        let modern = path == ModernReference.path
+        let millStreet = modern || path == IndustrialReference.path
+        let halfWidth: Float = millStreet ? 6.55 : 3.1
+        let doorX: Float = millStreet ? 4.15 : 0
+        let maximumGradeSpan: Float = modern ? 0.86 : (millStreet ? 1.25 : 0.55)
+        let step: Float = millStreet ? 1 : 2
         let centre = SIMD2(town.x, town.z)
         var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads, treeOrigins: treeOrigins)
         ClassicalPaving.reserve(geometry, in: &site)
-        if industrial {
+        if millStreet {
             for footprint in reservations { site.solid.insertFootprint(footprint) }
             site.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
         }
@@ -54,11 +57,18 @@ enum MedievalReference {
             for along in stride(from: Float(2), to: simd_distance(a, b) * metres, by: step) {
                 let street = a + lane * (along / metres)
                 guard simd_distance(street, centre) < 95 / metres, streets.covers(street) else { continue }
-                if industrial, let landmark,
+                if millStreet, let landmark,
                    simd_distance(street, landmark) > IndustrialReference.streetRadius { continue }
                 for sign: Float in [-1, 1] {
-                    let setbacks: [Float] = industrial ? [2.6, 4, 6, 8, 12, 16, 22] :
-                        (landmark == nil ? [2.6] : [2.6, 5, 8, 12])
+                    // Candidate setbacks in metres, nearest first.
+                    let setbacks: [Float]
+                    if modern {
+                        setbacks = [2.6, 3.5, 4.5, 6, 8, 10, 12, 16, 22]
+                    } else if millStreet {
+                        setbacks = [2.6, 4, 6, 8, 12, 16, 22]
+                    } else {
+                        setbacks = landmark == nil ? [2.6] : [2.6, 5, 8, 12]
+                    }
                     for setback in setbacks {
                         let front = SIMD2(-lane.y, lane.x) * sign
                         let right = SIMD2(front.y, -front.x)
@@ -75,20 +85,43 @@ enum MedievalReference {
                         let heights = samples.map(site.ground)
                         guard samples.allSatisfy(site.dry), let low = heights.min(), let high = heights.max(),
                               high - low < maximumGradeSpan / metres else { continue }
+                        if modern && high - site.ground(door) > 0.25 / metres { continue }
                         let walk = BronzeLayout.Walk(a: door, b: street)
                         guard site.walkable(walk), !fields.intersectsFootprint(walk.outline) else { continue }
-                        let courtLeft: Float = industrial ? -6.10 : -2.6
-                        let courtRight: Float = industrial ? 6.1 : 2.6
+                        let courtLeft: Float = millStreet ? -6.10 : -2.6
+                        let courtRight: Float = millStreet ? 6.1 : 2.6
                         let forecourt = FieldSurface.GroundPatch(
                             outline: [point(courtLeft, 3.5), point(courtRight, 3.5),
                                       point(courtRight, 5.2), point(courtLeft, 5.2)],
-                            colour: SIMD4(0.59, 0.51, 0.39, Float(RoadSurface.gravel.rawValue)),
+                            colour: modern ? SIMD4(0.43, 0.42, 0.40, Float(RoadSurface.bridgeConcrete.rawValue))
+                                : SIMD4(0.59, 0.51, 0.39, Float(RoadSurface.gravel.rawValue)),
                             centre: point((courtLeft + courtRight) * 0.5, 3.5), across: right,
                             roadWidthMetres: courtRight - courtLeft)
-                        let patch = FieldSurface.drape([forecourt, ClassicalPaving.path(walk)], scene: scene,
+                        var patches = [forecourt, ClassicalPaving.path(walk)]
+                        if modern {
+                            // Extend the paved apron out to the kerb, including
+                            // the parked saloon's 2.2 m drive on the left.
+                            let end = simd_distance(street, door) * metres + 3.5
+                            let drive = [point(-6.1, 5.2), point(-3.9, 5.2),
+                                         point(-3.9, end), point(-6.1, end)]
+                            guard site.clear(drive, margin: 0.25 / metres),
+                                  !fields.intersectsFootprint(drive) else { continue }
+                            patches[1] = FieldSurface.GroundPatch(outline: walk.outline,
+                                colour: forecourt.colour, centre: door, across: right, roadWidthMetres: 1.5)
+                            patches.append(FieldSurface.GroundPatch(outline: drive, colour: forecourt.colour,
+                                centre: point(-5, 5.2), across: right, roadWidthMetres: 2.2))
+                        }
+                        let patch = FieldSurface.drape(patches, scene: scene,
                             roads: site.roads, streets: streets, reserved: site.solid)
                         let paving = ClassicalPaving.MeshData(vertices: patch.vertices, indices: patch.indices)
                         guard ClassicalPaving.connected(walk, on: [paving.mask, streets]) else { continue }
+                        var driveway: BronzeLayout.Walk?
+                        if modern {
+                            let drive = BronzeLayout.Walk(a: point(-5, 3.6), b: street - right * ((doorX + 5) / metres))
+                            guard streets.covers(drive.b),
+                                  ClassicalPaving.connected(drive, on: [paving.mask, streets]) else { continue }
+                            driveway = drive
+                        }
                         let origin = SIMD3(shop.x, high, shop.y)
                         let transform = translation(origin) * rotationY(atan2(front.x, front.y))
                         let wood = SIMD3<Float>(0.26, 0.16, 0.09)
@@ -115,7 +148,7 @@ enum MedievalReference {
                         ]
                         geometry.boxes += workerParts
                         return Stage(paving: paving, centre: origin, forward: front,
-                                     approach: walk, shop: shopInstance, worker: workerParts)
+                                     approach: walk, driveway: driveway, shop: shopInstance, worker: workerParts)
                     }
                 }
             }

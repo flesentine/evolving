@@ -1,0 +1,24 @@
+{
+  "animationTime": 5,
+  "eye": [
+    -0.34285832864,
+    0.012,
+    -0.66997972567
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0.85,
+  "provenance": "MOD-20 storm from MOD-12 harbour, seed 10 at 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 10,
+  "snow": false,
+  "target": [
+    -0.31768763793,
+    0.0028,
+    -0.6601595279
+  ],
+  "width": 1440,
+  "year": 7800
+}

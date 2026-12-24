@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.03748983684,
+    0.054437584,
+    0.21458583554
+  ],
+  "fov": 54,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-05 seed 7, walkup-overhead",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.04661553,
+    0.026837584,
+    0.21829012
+  ],
+  "width": 1440,
+  "year": 7410
+}

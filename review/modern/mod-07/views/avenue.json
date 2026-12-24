@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.19661869060999998,
+    0.03729348,
+    -0.54408943368
+  ],
+  "fov": 54,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-07 seed 7, avenue",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.19103588,
+    0.02429348,
+    -0.53305167
+  ],
+  "width": 1440,
+  "year": 7410
+}

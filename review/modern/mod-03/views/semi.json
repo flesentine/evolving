@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.1669228683,
+    0.02570879,
+    0.2424167951
+  ],
+  "fov": 51,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-03 seed 7 residential plot, semi",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.1608074998,
+    0.020708789999999998,
+    0.22886680373999999
+  ],
+  "width": 1440,
+  "year": 7410
+}

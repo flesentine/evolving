@@ -35,6 +35,27 @@ enum RiverPolygon {
         func distance(_ v: Vertex) -> Double {
             (cross(edge, point(v) - a) + margin * simd_length(edge)) * (inside ? 1 : -1)
         }
+        // A previous clip already returned a welded, canonical convex hull.
+        // Preserve its order and storage when the next half-plane keeps it.
+        if polygon.count == 3 || polygon.count == 4 {
+            var kept = 0
+            for v in polygon where distance(v) >= 0 { kept += 1 }
+            if kept == 0 { return [] }
+            if kept == polygon.count {
+                let first = point(polygon[0])
+                var canonical = true
+                for i in polygon.indices {
+                    let p = point(polygon[i]), q = point(polygon[(i + 1) % polygon.count])
+                    let r = point(polygon[(i + 2) % polygon.count])
+                    if p.x < first.x || (p.x == first.x && p.y < first.y)
+                        || simd_length(q - p) <= epsilon || cross(q - p, r - q) <= 0 {
+                        canonical = false
+                        break
+                    }
+                }
+                if canonical { return area(polygon) > areaEpsilon ? polygon : [] }
+            }
+        }
         var clean: [Vertex] = []
         clean.reserveCapacity(polygon.count + 1)
         func emit(_ v: Vertex) {

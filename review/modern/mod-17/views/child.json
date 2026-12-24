@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    0.1258834044849684,
+    0.021189955,
+    0.19184917980097632
+  ],
+  "fov": 33,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-17 child, seed 9, year 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 9,
+  "snow": false,
+  "target": [
+    0.13269232,
+    0.019089955,
+    0.19194229
+  ],
+  "width": 1440,
+  "year": 7800
+}

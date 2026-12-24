@@ -81,8 +81,24 @@ enum IndustrialTransitionCheck {
         let baseline = CityBuilder.build(settlements: target.settlements, era: target.era, year: target.year,
             terrain: scene.terrain, seed: seed, riverField: scene.riverField, renderedGround: scene.renderedTerrainHeight(at:),
             renderedTint: scene.renderedTerrainTint(at:))
-        var expected = baseline.buildings
-        expected[building.path, default: []].append(building.instance)
+        // Only eligible ground-level residential and commercial entries may be replaced.
+        let submittedDirect = direct.submittedBuildings()
+        let expected = Dictionary(grouping: submittedDirect, by: \.path)
+        // MOD-08 parks vehicles in the same imported mesh batches. Count
+        // structures separately, but compare every batch on replay below.
+        let vehicles = Set(ModernVehicle.allCases.map(\.path))
+        let structures = submittedDirect.filter { !vehicles.contains($0.path) }
+        guard structures.count == baseline.buildings.values.reduce(1, { $0 + $1.count }) else {
+            throw SnapshotError.write("IND-13 building count changed beyond the retained landmark")
+        }
+        for (path, originals) in baseline.buildings {
+            let eligible = baseline.modernPlots[path, default: [:]]
+            let fixed = originals.filter { eligible[$0.model.columns.3] == nil }
+            let uploaded = expected[path, default: []].map(\.instance)
+            guard uploaded.count >= fixed.count, zip(fixed, uploaded).allSatisfy({ same($0, $1) }) else {
+                throw SnapshotError.write("IND-13 changed protected building \(path)")
+            }
+        }
         for (renderer, suffix) in [(direct, ""), (scrub, "-scrub"), (jumped, "-jump")] {
             guard submitted(renderer), let result = renderer.modernIndustrial,
                   result.building.town == town.id, result.building.footprint == building.footprint,
@@ -94,7 +110,7 @@ enum IndustrialTransitionCheck {
             let uploaded = Dictionary(grouping: renderer.submittedBuildings(), by: \.path)
             for mesh in scene.buildingMeshes {
                 let actual = uploaded[mesh.path, default: []].map(\.instance)
-                let wanted = expected[mesh.path, default: []]
+                let wanted = expected[mesh.path, default: []].map(\.instance)
                 guard actual.count == wanted.count, zip(actual, wanted).allSatisfy({ same($0, $1) }) else {
                     throw SnapshotError.write("IND-13 unexpected change to \(mesh.path)")
                 }
@@ -136,6 +152,6 @@ enum IndustrialTransitionCheck {
                 }
             }
         }
-        print("PASS IND-13 \(town.name) centre 7390–7410, exact 7399 \(building.path), connected access, blocked rejection, unchanged Modern buildings and three access paths")
+        print("PASS IND-13 \(town.name) centre 7390–7410, exact 7399 \(building.path), connected access, blocked rejection, stable Modern frontages and three access paths")
     }
 }

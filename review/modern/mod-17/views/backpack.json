@@ -1,0 +1,24 @@
+{
+  "animationTime": 6,
+  "eye": [
+    0.06746319254741252,
+    0.027167683,
+    0.08851914917026413
+  ],
+  "fov": 33,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-17 backpack, seed 9, year 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 9,
+  "snow": false,
+  "target": [
+    0.061705783,
+    0.025067683,
+    0.08488291
+  ],
+  "width": 1440,
+  "year": 7800
+}

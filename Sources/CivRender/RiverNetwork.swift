@@ -384,22 +384,36 @@ enum RiverChannel {
         /// Exact segment/wet-triangle intersections. Sampling a road at 6 m
         /// intervals can skip a 3 m channel between both endpoints.
         func wetIntervals(from a: SIMD2<Float>, to b: SIMD2<Float>) -> [ClosedRange<Float>] {
-            func vertex(_ p: SIMD2<Float>) -> Vertex {
-                Vertex(position: SIMD3(p.x, 0, p.y), normal: SIMD3(0,1,0), rgb: .zero)
-            }
             var intervals: [ClosedRange<Float>] = []
             let aa = SIMD2<Double>(Double(a.x), Double(a.y)), bb = SIMD2<Double>(Double(b.x), Double(b.y))
-            for tri in nearbyTriangles([vertex(a), vertex(b)]) where RiverPolygon.area(tri) < 0 {
-                let points = Array(tri.reversed()).map { RiverPolygon.point($0) }
-                var lo: Double = 0, hi: Double = 1
-                for i in 0..<3 {
-                    let p = points[i], edge = points[(i + 1) % 3] - p
-                    let da = RiverPolygon.cross(edge, aa - p), db = RiverPolygon.cross(edge, bb - p)
-                    if da < 0 && db < 0 { hi = -1; break }
-                    if da < 0 { lo = max(lo, da / (da - db)) }
-                    if db < 0 { hi = min(hi, da / (da - db)) }
+            let low = simd_min(a, b), high = simd_max(a, b)
+            func bucket(_ x: Float) -> Int { Int(floor(x / bucketSize)) }
+            // Each triangle is indexed in every bucket its bounds cover. Visit
+            // it once at the lower corner of the shared bounds, without a Set
+            // or a sort of the entire padded neighbourhood. Keep touching
+            // bounds for axis-aligned streets and segments on a water edge.
+            for z in bucket(low.y)...bucket(high.y) {
+                for x in bucket(low.x)...bucket(high.x) {
+                    for id in buckets[Field.key(x, z)] ?? [] {
+                        let face = carveIndex.records[id]
+                        guard low.x <= face.high.x, high.x >= face.low.x,
+                              low.y <= face.high.y, high.y >= face.low.y,
+                              bucket(max(low.x, face.low.x)) == x,
+                              bucket(max(low.y, face.low.y)) == z,
+                              RiverPolygon.area(face.triangle) < 0 else { continue }
+                        var lo: Double = 0, hi: Double = 1
+                        // Same reversed winding as the original half-plane clip.
+                        for i in [2, 1, 0] {
+                            let p = RiverPolygon.point(face.triangle[i])
+                            let edge = RiverPolygon.point(face.triangle[(i + 2) % 3]) - p
+                            let da = RiverPolygon.cross(edge, aa - p), db = RiverPolygon.cross(edge, bb - p)
+                            if da < 0 && db < 0 { hi = -1; break }
+                            if da < 0 { lo = max(lo, da / (da - db)) }
+                            if db < 0 { hi = min(hi, da / (da - db)) }
+                        }
+                        if lo < hi { intervals.append(Float(lo)...Float(hi)) }
+                    }
                 }
-                if lo < hi { intervals.append(Float(lo)...Float(hi)) }
             }
             intervals.sort { $0.lowerBound == $1.lowerBound ? $0.upperBound < $1.upperBound : $0.lowerBound < $1.lowerBound }
             var merged: [ClosedRange<Float>] = []

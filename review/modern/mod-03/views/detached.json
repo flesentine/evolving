@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.075955415475,
+    0.038480334,
+    -0.022926081942
+  ],
+  "fov": 51,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-03 seed 7 residential plot, detached",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.08886653116,
+    0.030480333999999998,
+    -0.028151316153
+  ],
+  "width": 1440,
+  "year": 7410
+}

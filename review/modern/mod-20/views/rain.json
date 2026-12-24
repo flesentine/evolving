@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.14155496874,
+    0.027989174,
+    0.21211928874
+  ],
+  "fov": 54,
+  "height": 900,
+  "hour": 0,
+  "precipitation": 0.85,
+  "provenance": "MOD-20 rain from MOD-07 seed 7, night",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.14630847,
+    0.019989174000000002,
+    0.22281528
+  ],
+  "width": 1440,
+  "year": 7410
+}

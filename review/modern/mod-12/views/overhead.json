@@ -1,0 +1,24 @@
+{
+  "animationTime": 22,
+  "eye": [
+    0.7142532611400001,
+    0.053,
+    0.23208679978000002
+  ],
+  "fov": 53,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "MOD-12 overhead, seed 8 at 7800",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 8,
+  "snow": false,
+  "target": [
+    0.7104706651,
+    0.0015,
+    0.22475931974000002
+  ],
+  "width": 1440,
+  "year": 7800
+}

@@ -90,9 +90,47 @@ enum FieldSurface {
             insert(polygon)
         }
 
+        var polygonCount: Int { polygons.count }
+
         func intersectsFootprint(_ points: [SIMD2<Float>]) -> Bool {
-            let polygon = points.map(FieldSurface.projection)
-            return intersects(polygon)
+            intersectsFootprint(points, excluding: 0..<0)
+        }
+
+        func intersectsFootprint(_ points: [SIMD2<Float>], excluding range: Range<Int>) -> Bool {
+            intersects(points.map(FieldSurface.projection), excluding: range)
+        }
+
+        // Convex triangles and rectangles dominate placement queries. Test both
+        // sets of separating axes without constructing clipped Vertex arrays.
+        // Thin faces, non-convex turns and near contact still use the original
+        // Float clipper, including its vertex welding and area threshold.
+        private static func overlap(_ a: [Vertex], _ b: [Vertex]) -> Bool? {
+            guard (3...4).contains(a.count), (3...4).contains(b.count) else { return nil }
+            let tolerance = 0.002 / Double(FieldSurface.metres) // 2 mm uncertainty band
+            func axes(_ face: [Vertex], _ other: [Vertex]) -> Bool? {
+                let sign: Double = RiverPolygon.area(face) < 0 ? -1 : 1
+                var start = RiverPolygon.point(face.last!)
+                for i in face.indices {
+                    let end = RiverPolygon.point(face[i])
+                    let edge = end - start
+                    let band = tolerance * simd_length(edge)
+                    var furthest = -Double.infinity
+                    for v in other {
+                        furthest = max(furthest, sign * RiverPolygon.cross(edge, RiverPolygon.point(v) - start))
+                    }
+                    // Require every non-edge vertex strictly on the interior side.
+                    for j in 1...(face.count - 2) {
+                        let point = RiverPolygon.point(face[(i + j) % face.count])
+                        if sign * RiverPolygon.cross(edge, point - start) <= band { return nil }
+                    }
+                    if furthest < -band { return false }
+                    if furthest <= band { return nil }
+                    start = end
+                }
+                return true
+            }
+            guard let result = axes(a, b) else { return nil }
+            return result ? axes(b, a) : false
         }
 
         fileprivate func intersects(_ polygon: [Vertex], excluding excluded: Range<Int> = 0..<0) -> Bool {
@@ -100,6 +138,10 @@ enum FieldSurface {
             for z in Self.bucket(box.low.y)...Self.bucket(box.high.y) {
                 for x in Self.bucket(box.low.x)...Self.bucket(box.high.x) {
                     for id in buckets[SIMD2(x, z)] ?? [] where !excluded.contains(id) && bounds[id].overlaps(box) {
+                        if let hit = Self.overlap(polygon, polygons[id]) {
+                            if hit { return true }
+                            continue
+                        }
                         if abs(RiverPolygon.area(RiverGeometryChecks.intersection(polygon, polygons[id])))
                             > RiverPolygon.areaEpsilon { return true }
                     }
@@ -171,7 +213,12 @@ enum FieldSurface {
         Vertex(position: SIMD3(p.x, 0, p.y), normal: SIMD3(0, 1, 0), rgb: .zero)
     }
 
-    private static func cut(_ field: [Vertex], around obstacles: [[Vertex]]) -> [[Vertex]] {
+    private static func cut(_ field: [Vertex], around obstacles: [[Vertex]],
+                            inlay: SIMD4<Float>? = nil) -> [[Vertex]] {
+        // Paint is a partition of a continuous surface. The crop sliver
+        // filter would leave holes between adjacent crossing stripes.
+        let minimum = inlay == nil ? minFragmentArea : RiverPolygon.areaEpsilon
+        var painted: [[Vertex]] = []
         var pieces = [(polygon: field, box: Bounds(field))]
         var next: [(polygon: [Vertex], box: Bounds)] = []
         for obstacle in obstacles {
@@ -198,22 +245,28 @@ enum FieldSurface {
                     next.append(piece)
                     continue
                 }
+                if let inlay {
+                    var face = inside[points.count]
+                    for k in face.indices { face[k].color = inlay }
+                    painted.append(face)
+                }
                 for i in points.indices {
                     let fragment = RiverPolygon.clip(inside[i], a: points[i],
                         b: points[(i + 1) % points.count], inside: false)
-                    if abs(RiverPolygon.area(fragment)) >= minFragmentArea {
+                    if abs(RiverPolygon.area(fragment)) >= minimum {
                         next.append((fragment, Bounds(fragment)))
                     }
                 }
             }
             swap(&pieces, &next)
         }
-        return pieces.map(\.polygon)
+        return pieces.map(\.polygon) + painted
     }
 
     /// Clip uploaded ribbons around reserved pads without resampling or
     /// offsetting the triangles outside the pads.
-    static func exclude(_ clearance: Mask, from vertices: inout [Vertex], indices: inout [UInt32]) {
+    static func exclude(_ clearance: Mask, from vertices: inout [Vertex], indices: inout [UInt32],
+                        inlay: SIMD4<Float>? = nil) {
         guard !clearance.isEmpty else { return }
         // Face cuts are independent. Only collect replacements concurrently,
         // then append vertices and assign indices in original submission order.
@@ -233,7 +286,7 @@ enum FieldSurface {
                 }
                 guard !obstacles.isEmpty else { continue }
                 let winding = RiverPolygon.area(triangle)
-                var pieces = cut(triangle, around: obstacles)
+                var pieces = cut(triangle, around: obstacles, inlay: inlay)
                 for k in pieces.indices where RiverPolygon.area(pieces[k]) * winding < 0 {
                     pieces[k].reverse()
                 }
