@@ -37,6 +37,7 @@ def tower(kind, far):
     if not far:
         for side in (-1, 1):
             box((side * .48, 1.29, 2.92), (.87, 2.5, .06), "glass")
+            box((side * .15, 1.18, 2.95), (.045, .65, .03), "marble")
             box((side * 3.39, 1.8, 2.8), (.37, 3.6, .46), trim)
 
     y = 3.6
@@ -47,7 +48,8 @@ def tower(kind, far):
         h = floors * 3
         box((x, y + h / 2, 0), (width, h, depth), "glass")
         for side in (-1, 1):
-            box((x + side * (width / 2 - .15), y + h / 2, 0), (.31, h, depth + .16), trim)
+            # Keep the stair core solid and return the glazing around both corners.
+            box((x + side * (width / 2 - .12), y + h / 2, 0), (.31, h, depth * .36), trim)
             if not far and kind in ("exchange", "spire", "twins"):
                 for j in (-1, 0, 1):
                     box((x + j * width / 4, y + h / 2, side * depth / 2),
@@ -55,12 +57,13 @@ def tower(kind, far):
         if not far:
             for j in range(floors):
                 level = y + j * 3
-                box((x, level, 0), (width + .18, .29, depth + .23), trim)
+                if j or not i:
+                    box((x, level, 0), (width + .18, .29, depth + .23), trim)
                 if kind in ("terraces", "courts"):
                     bx = x + (-1 if j % 2 else 1) * width * .15
                     box((bx, level, depth / 2 + .43), (width * .58, .16, 1), "marble")
-                    box((bx, level + .52, depth / 2 + .89), (width * .58, .92, .1), "metal")
-                    box((bx, level + .41, depth / 2 + .6), (width * .45, .65, .39), "turf")
+                    box((bx, level + .34, depth / 2 + .89), (width * .58, .58, .1), "metal")
+                    box((bx, level + .83, depth / 2 + .6), (width * .45, .59, .39), "turf")
         y += h
         box((x, y, 0), (width + .46, .28, depth + .46), trim)
         if i == len(tiers) - 1 or (kind == "twins" and i == 1):

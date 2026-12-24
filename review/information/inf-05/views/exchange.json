@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.01516558842,
+    0.069496,
+    0.096914523315
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 16,
+  "precipitation": 0,
+  "provenance": "INF-05 exchange",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.014396049,
+    0.048796,
+    0.16031037
+  ],
+  "width": 1440,
+  "year": 8610
+}

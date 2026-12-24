@@ -1,6 +1,11 @@
 import simd
 
 enum ModernFrontage: String, CaseIterable {
+    case courts, exchange, lantern, spire, terraces, twins
+    static let towers: [Self] = [.courts, .exchange, .lantern, .spire, .terraces, .twins]
+    static let detailDistance = Float(180) / RiverGraph.metresPerUnit
+    var isTower: Bool { Self.towers.contains(self) }
+
     case espresso, produce, books
     static let informationShops: [Self] = [.espresso, .produce, .books]
     var isInformationShop: Bool { Self.informationShops.contains(self) }
@@ -22,7 +27,8 @@ enum ModernFrontage: String, CaseIterable {
 
     private static let metres = RiverGraph.metresPerUnit
     var path: String {
-        (isInformationShop || Self.informationHomes.contains(self) ? "variants/information-" : "variants/modern-") + rawValue
+        if isTower { return "variants/information-tower-" + rawValue }
+        return (isInformationShop || Self.informationHomes.contains(self) ? "variants/information-" : "variants/modern-") + rawValue
     }
 
     struct Lot {
@@ -54,6 +60,7 @@ enum ModernFrontage: String, CaseIterable {
     var doors: [Float] {
         switch self {
         case .espresso, .produce, .books: return [-2.85, 0]
+        case .courts, .exchange, .lantern, .spire, .terraces, .twins: return [0]
         case .pair: return [-0.83, 0.83]
         case .solar, .garden, .flats: return [0]
         case .terrace: return [-3.9, -0.8, 2.3]
@@ -128,7 +135,7 @@ enum ModernFrontage: String, CaseIterable {
             var building = original
             building.model = model
             geometry.buildings[form.path, default: []].append(building)
-            layout.links += links
+            if form.isTower { layout.towerLinks += links } else { layout.links += links }
             for area in [outline] + links.map(\.patch.outline) {
                 site.solid.insertFootprint(area)
                 clearance.insertFootprint(area)
@@ -158,11 +165,7 @@ enum ModernFrontage: String, CaseIterable {
                 }
             }
             guard let fit else {
-                if information {
-                    geometry.buildings[path, default: []].append(original)
-                } else {
-                    remaining.append((path, lot, original, own))
-                }
+                remaining.append((path, lot, original, own))
                 continue
             }
             accept(form, original, fit)
@@ -171,8 +174,24 @@ enum ModernFrontage: String, CaseIterable {
         // Honour existing home and shop reservations first. Only replace a
         // fallback building when its entire block and landing fit.
         var counts: [Int32: Int] = [:]
+        var towerCounts: [Self: Int] = [:]
         var offices = Set<Int32>()
         for (path, lot, original, own) in remaining {
+            if information {
+                // Reuse vacant grid interiors only after every street-level fit.
+                // Equal footprints let us balance successful placements without
+                // consuming simulation randomness or forcing an unsuitable site.
+                let fewest = Self.towers.map { towerCounts[$0, default: 0] }.min()!
+                let form = lot.choice(from: Self.towers.filter { towerCounts[$0, default: 0] == fewest })
+                if let fit = form.fit(lot, original: original, scene: scene, site: site,
+                                      streets: streets, originals: originals, excluding: own) {
+                    accept(form, original, fit)
+                    towerCounts[form, default: 0] += 1
+                } else {
+                    geometry.buildings[path, default: []].append(original)
+                }
+                continue
+            }
             guard let preferred = lot.block, counts[lot.town, default: 0] < 3 else {
                 geometry.buildings[path, default: []].append(original)
                 continue
@@ -224,13 +243,14 @@ enum ModernFrontage: String, CaseIterable {
             (plot.center + (across + forward) * half, -forward),
             (plot.center - (across - forward) * half, -forward),
         ]
-        if isInformationShop || Self.shops.contains(self) || Self.blocks.contains(self) || Self.informationHomes.contains(self) {
+        if isTower || isInformationShop || Self.shops.contains(self) || Self.blocks.contains(self) || Self.informationHomes.contains(self) {
             // Corner buildings can face either street. Try both sides of the block
             // before declining a tight site, without reducing any clearance.
             for side in [forward, -forward, across, -across] {
                 let tangent = SIMD2(side.y, -side.x)
                 let depths: [Float]
-                if isInformationShop { depths = [1, -1, 0, 1.5, -1.5] }
+                if isTower { depths = [1, -1, 0, 1.5, -1.5, 2, -2] }
+                else if isInformationShop { depths = [1, -1, 0, 1.5, -1.5] }
                 else if plot.district == .commercial { depths = [0, 1, -1, 1.5, -1.5, 2, -2] }
                 else { depths = [0, 1, -1] }
                 for depth in depths {
@@ -241,11 +261,11 @@ enum ModernFrontage: String, CaseIterable {
                 }
             }
         }
-        // Centre the full shop footprint, then reserve half a metre more
+        // Centre the full shop or tower footprint, then reserve half a metre more
         // behind the block centre for the front path to the street.
-        let setback = isInformationShop ? (bounds[2].y + bounds[0].y) * 0.5 + 0.5 : 0.75
+        let setback = isInformationShop || isTower ? (bounds[2].y + bounds[0].y) * 0.5 + 0.5 : 0.75
         // Keep shop door and canopy heights unchanged on the compact footprint.
-        let sizes: [Float] = isInformationShop ? [1, 0.94] : [1, 0.92, 0.84]
+        let sizes: [Float] = isTower ? [1] : isInformationShop ? [1, 0.94] : [1, 0.92, 0.84]
         for (position, front) in placements {
             let right = SIMD2(front.y, -front.x)
             let origin = position - front * (setback / Self.metres)
@@ -279,7 +299,7 @@ enum ModernFrontage: String, CaseIterable {
                 model.columns.3.y = high
                 guard let links = ModernNeighbourhood.connect(thresholds, form: self, scene: scene,
                     site: site, streets: streets, originals: originals, own: own,
-                    shopLevel: isInformationShop ? high + 0.04 / Self.metres : nil) else { continue }
+                    shopLevel: isInformationShop || isTower ? high + 0.04 / Self.metres : nil) else { continue }
                 return (model, outline, links)
             }
         }

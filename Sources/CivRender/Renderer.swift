@@ -123,6 +123,8 @@ final class Renderer: NSObject, MTKViewDelegate {
     private var railIdentityBuffer: MTLBuffer?
     private var riverIdentityBuffer: MTLBuffer?
     private var bankIdentityBuffer: MTLBuffer?
+    private var distantTowers: [String: Mesh] = [:]
+    private(set) var towerDraws: [(path: String, range: Range<Int>, mesh: Mesh)] = []
     private var buildingBatches: [(path: String, batch: InstanceBatch)] = []
     private var nearbyBuildings: Set<String> = []
     private var dynamicScale: Float = 1.0
@@ -622,6 +624,10 @@ final class Renderer: NSObject, MTKViewDelegate {
         bankIdentityBuffer = Renderer.makeIdentityBuffer(device: device, material: 8)
 
         for (path, mesh) in scene.buildingMeshes {
+            if path.hasPrefix("variants/information-tower-"), path.hasSuffix("-far") {
+                distantTowers[String(path.dropLast(4))] = mesh
+                continue
+            }
             buildingBatches.append((path, InstanceBatch(mesh: mesh, device: device, capacity: 256)))
         }
 
@@ -1598,6 +1604,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             site.solid.insert(civicPaving.mask)
             ModernFrontage.place(in: &geometry, scene: scene, site: &site, clearance: &classicalHomeClearance,
                                  layout: &modernLayout, information: true)
+            for link in modernLayout.towerLinks { civicPaving.append(link.paving) }
             for link in modernLayout.links { civicPaving.append(link.paving) }
         }
         do { try scene.rebuildClassicalPaving(civicPaving) }
@@ -4254,10 +4261,38 @@ final class Renderer: NSObject, MTKViewDelegate {
         return ortho * view
     }
 
+    // Share immutable instance buffers between detail levels and shadow passes.
+    // Consecutive instances with the same detail level still draw as one batch.
+    private func drawBuilding(_ entry: (path: String, batch: InstanceBatch),
+                              encoder: MTLRenderCommandEncoder, eye: SIMD3<Float>, record: Bool) {
+        let batch = entry.batch
+        guard let far = distantTowers[entry.path] else {
+            encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+            draw(batch.mesh, with: encoder, instances: batch.count)
+            return
+        }
+        let instances = batch.buffer.contents().assumingMemoryBound(to: InstanceData.self)
+        func distant(_ i: Int) -> Bool {
+            let p = instances[i].model.columns.3
+            return simd_distance(SIMD3(p.x, p.y, p.z), eye) >= ModernFrontage.detailDistance
+        }
+        var first = 0
+        while first < batch.count {
+            let low = distant(first)
+            var end = first + 1
+            while end < batch.count && distant(end) == low { end += 1 }
+            let mesh = low ? far : batch.mesh
+            encoder.setVertexBuffer(batch.buffer, offset: first * MemoryLayout<InstanceData>.stride, index: 2)
+            draw(mesh, with: encoder, instances: end - first)
+            if record { towerDraws.append((entry.path, first..<end, mesh)) }
+            first = end
+        }
+    }
+
     private func encodeShadow(commandBuffer: MTLCommandBuffer,
                               map: MTLTexture?,
                               lightVP: simd_float4x4,
-                              includeTerrain: Bool) {
+                              includeTerrain: Bool, eye: SIMD3<Float>) {
         guard let map else { return }
 
         let pass = MTLRenderPassDescriptor()
@@ -4379,8 +4414,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         for entry in buildingBatches where entry.batch.count > 0
             && nearbyBuildings.contains(entry.path) {
-            encoder.setVertexBuffer(entry.batch.buffer, offset: 0, index: 2)
-            draw(entry.batch.mesh, with: encoder, instances: entry.batch.count)
+            drawBuilding(entry, encoder: encoder, eye: eye, record: false)
         }
 
         if Era.at(reviewYear) == .neolithic {
@@ -4504,12 +4538,13 @@ final class Renderer: NSObject, MTKViewDelegate {
         currentCloseLightVP = lightMatrix(sunDir: light.direction,
                                           centre: SIMD3<Float>(focusPoint.x, 0.03, focusPoint.z),
                                           extent: 0.30)
+        let camera = cameraOverride ?? automaticCamera(time: time)
         if light.elevation > 0.02 {
             encodeShadow(commandBuffer: commandBuffer, map: shadowMap,
-                         lightVP: currentLightVP, includeTerrain: true)
+                         lightVP: currentLightVP, includeTerrain: true, eye: camera.eye)
             if let closeShadowMap {
                 encodeShadow(commandBuffer: commandBuffer, map: closeShadowMap,
-                             lightVP: currentCloseLightVP, includeTerrain: true)
+                             lightVP: currentCloseLightVP, includeTerrain: true, eye: camera.eye)
             }
         }
 
@@ -4517,7 +4552,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                     passDescriptor: scenePass,
                     size: CGSize(width: sceneWidth, height: sceneHeight),
                     time: time,
-                    light: light)
+                    light: light, cam: camera)
 
         if sceneScale >= 0.999 {
             // Native or near-native: composite straight into the drawable.
@@ -4687,13 +4722,13 @@ final class Renderer: NSObject, MTKViewDelegate {
                              passDescriptor: MTLRenderPassDescriptor,
                              size: CGSize,
                              time: Float,
-                             light: SolarLight) {
+                             light: SolarLight, cam: Camera) {
         guard size.width > 0, size.height > 0 else { return }
         guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: passDescriptor) else { return }
         encoder.label = "Evolving frame"
 
         let aspect = Float(size.width / size.height)
-        let cam = cameraOverride ?? automaticCamera(time: time)
+        towerDraws.removeAll(keepingCapacity: true)
         lastCameraTime = time
         lastRenderedCamera = cam
         let view = lookAt(eye: cam.eye, center: cam.target, up: SIMD3(0, 1, 0))
@@ -4977,8 +5012,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 }
             }
             for entry in buildingBatches where entry.batch.count > 0 {
-                encoder.setVertexBuffer(entry.batch.buffer, offset: 0, index: 2)
-                draw(entry.batch.mesh, with: encoder, instances: entry.batch.count)
+                drawBuilding(entry, encoder: encoder, eye: cam.eye, record: true)
             }
             let era = Era.at(reviewYear)
             if era == .neolithic || era == .bronze {

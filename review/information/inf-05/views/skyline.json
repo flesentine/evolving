@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.187144498,
+    0.089562692,
+    -0.019583839399999997
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 16,
+  "precipitation": 0,
+  "provenance": "INF-05 skyline",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.12801652,
+    0.040562692,
+    -0.11251328
+  ],
+  "width": 1440,
+  "year": 8610
+}

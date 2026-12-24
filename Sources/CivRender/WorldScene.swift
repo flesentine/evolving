@@ -194,6 +194,7 @@ final class WorldScene {
         let industrialPaths = IndustrialHome.allCases.map(\.path) + IndustrialWorks.allCases.map(\.path)
         referencePaths += ModernVehicle.allCases.map(\.path)
         referencePaths += ModernFrontage.allCases.map(\.path)
+        referencePaths += ModernFrontage.towers.map { $0.path + "-far" }
         for path in BuildingCatalog.allPaths + referencePaths + medievalPaths + renaissancePaths + industrialPaths {
             guard let asset = try? CivMesh.load(named: path + ".civmesh"),
                   let mesh = try? Mesh(device: context.device,

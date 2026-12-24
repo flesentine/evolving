@@ -4,8 +4,8 @@ enum ModernHomeCheck {
     private static let metres = RiverGraph.metresPerUnit
 
     static func run(_ renderer: Renderer, near focus: SIMD2<Float>, shops: Bool = false, blocks: Bool = false,
-                    information: Bool = false) throws {
-        let ticket = information ? (shops ? "INF-04" : "INF-03") : blocks ? "MOD-05" : shops ? "MOD-04" : "MOD-03"
+                    information: Bool = false, towers: Bool = false) throws {
+        let ticket = towers ? "INF-05" : information ? (shops ? "INF-04" : "INF-03") : blocks ? "MOD-05" : shops ? "MOD-04" : "MOD-03"
         let scene = renderer.scene
         let surfaces = [FieldSurface.Mask(mesh: scene.streetMesh), scene.activityRoads, scene.riverBankFootprint,
                         FieldSurface.Mask(mesh: scene.railMesh), FieldSurface.Mask(mesh: scene.fieldMesh),
@@ -14,7 +14,7 @@ enum ModernHomeCheck {
         let footprints = submitted.map {
             RiverPlacement.transformed(RiverPlacement.authoredBounds($0.path), by: $0.instance.model)
         }
-        let forms = information
+        let forms = towers ? ModernFrontage.towers : information
             ? (shops ? ModernFrontage.informationShops : ModernFrontage.informationHomes)
             : (blocks ? ModernFrontage.blocks : shops ? ModernFrontage.shops : ModernFrontage.homes)
         var gates: [(point: SIMD2<Float>, level: Float)] = []
@@ -43,6 +43,12 @@ enum ModernHomeCheck {
             case .espresso: (eaves, half) = (9.5, 3.7)
             case .produce: (eaves, half) = (6.5, 3.7)
             case .books: (eaves, half) = (12.5, 3.7)
+            // Upper face of the first full-width setback slab, in local metres.
+            case .courts: (eaves, half) = (21.74, 3.5)
+            case .exchange: (eaves, half) = (9.74, 3.5)
+            case .lantern: (eaves, half) = (18.74, 3.5)
+            case .spire: (eaves, half) = (24.74, 3.5)
+            case .terraces, .twins: (eaves, half) = (12.74, 3.5)
             case .solar: (eaves, half) = (3, 3.25)
             case .garden, .pair: (eaves, half) = (6, 3.8)
             case .flats: (eaves, half) = (12, 3.8)
@@ -60,7 +66,7 @@ enum ModernHomeCheck {
                 let triangle = [indices[offset], indices[offset + 1], indices[offset + 2]]
                 let heights = triangle.map { vertices[Int($0)].position.y }
                 if information && form != .pair {
-                    if heights.allSatisfy({ abs($0 - eaves - 0.20) < 0.001 }) { roofIndices += triangle }
+                    if heights.allSatisfy({ abs($0 - eaves - (towers ? 0 : 0.20)) < 0.001 }) { roofIndices += triangle }
                     continue
                 }
                 // Flat blocks have a 24 cm roof slab. Count its top, never the ceiling.
@@ -73,7 +79,7 @@ enum ModernHomeCheck {
                 }
             }
             let roof = FieldSurface.Mask(vertices: roofVertices, indices: roofIndices)
-            let depth: Float = blocks ? 3 : 2.6
+            let depth: Float = towers ? 2.8 : blocks ? 3 : 2.6
             let interior = [SIMD2(-half, -depth), SIMD2(half, -depth), SIMD2(half, depth), SIMD2(-half, depth)]
                 .map { $0 / metres }
             guard roof.coversFootprint(interior) else {
@@ -90,7 +96,7 @@ enum ModernHomeCheck {
                 guard FieldSurface.Mask(vertices: roofVertices, indices: top).coversFootprint(room.map { $0 / metres })
                 else { throw SnapshotError.write("INF-03 incomplete garden penthouse roof") }
             }
-            if shops || blocks {
+            if shops || blocks || towers {
                 // Local metres. Test the level pavement and the walkable volume
                 // above it using triangles from the submitted building mesh.
                 var slab: [UInt32] = []
@@ -112,8 +118,8 @@ enum ModernHomeCheck {
                     }
                 }
                 for x in form.doors {
-                    let start: Float = blocks ? 3.18 : 2.77
-                    let end: Float = form.isInformationShop ? 4.79 : (blocks ? 4.29 : 4.39)
+                    let start: Float = towers ? 2.97 : blocks ? 3.18 : 2.77
+                    let end: Float = towers ? 4.19 : form.isInformationShop ? 4.79 : (blocks ? 4.29 : 4.39)
                     let lane = [SIMD2(x - 0.55, start), SIMD2(x + 0.55, start),
                                 SIMD2(x + 0.55, end), SIMD2(x - 0.55, end)].map { $0 / metres }
                     guard paving.coversFootprint(lane), !blocked.intersectsFootprint(lane) else {
@@ -163,7 +169,7 @@ enum ModernHomeCheck {
             print("\(ticket) \(form.rawValue) \(origin.x) \(origin.y) \(origin.z) \(front.x) \(front.y)")
         }
         if information {
-            let paths = renderer.modernLayout.links.filter { $0.shop == shops }
+            let paths = towers ? renderer.modernLayout.towerLinks : renderer.modernLayout.links.filter { $0.shop == shops }
             let pavement = FieldSurface.Mask(mesh: scene.classicalPavingMesh)
             guard paths.count == gates.count else { throw SnapshotError.write("\(ticket) missing paths") }
             for path in paths {
@@ -172,12 +178,12 @@ enum ModernHomeCheck {
                       !scene.riverField.intersectsFootprint(path.patch.outline),
                       !scene.riverBankFootprint.intersectsFootprint(path.patch.outline)
                 else { throw SnapshotError.write("\(ticket) disconnected or wet front path") }
-                if shops {
+                if shops || towers {
                     let forward = simd_normalize(path.walk.b - path.walk.a)
                     for offset: Float in [-0.4, 0, 0.4] {
                         let point = path.walk.a + (path.side * offset + forward * 0.002) / metres
                         guard let y = pavement.height(at: point), abs(y - gates[gate].level) <= 0.002 / metres else {
-                            throw SnapshotError.write("INF-04 pavement step at \(point) exceeds 2 mm")
+                            throw SnapshotError.write("\(ticket) pavement step at \(point) exceeds 2 mm")
                         }
                     }
                 }

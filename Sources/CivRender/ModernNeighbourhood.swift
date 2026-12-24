@@ -17,6 +17,7 @@ enum ModernNeighbourhood {
 
     struct Layout {
         var links: [Link] = []
+        var towerLinks: [Link] = []
         var pavement = ClassicalPaving.MeshData()
         var benches: [simd_float4x4] = []
         var parks: [Patch] = []

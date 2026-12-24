@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.2305066586028,
+    0.044738735,
+    0.2581967479604
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 16,
+  "precipitation": 0,
+  "provenance": "INF-05 terraces",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.19690473,
+    0.031398735,
+    0.281441
+  ],
+  "width": 1440,
+  "year": 8610
+}

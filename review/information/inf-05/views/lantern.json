@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.098664806552,
+    0.054470305999999996,
+    0.08237681386100001
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 10,
+  "precipitation": 0,
+  "provenance": "INF-05 lantern",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.12381575,
+    0.041130306,
+    0.11457643
+  ],
+  "width": 1440,
+  "year": 8610
+}
