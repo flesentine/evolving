@@ -62,3 +62,9 @@ Pedestrian links, crossings and signal locations were unchanged. All 309 release
 Build, verification and installation passed. All four installed bundles matched the build. The navigation check passed and both Player and Timeline initialized Metal. The seed 7 determinism check, Harimfell café, Modern shops, Modern railway and Modern transition passed. Six matched headless pairs were inspected. The existing large pedestrian proportions visible near the first stop remain part of INF-17.
 
 Three alternating runs per version with diagnostics disabled gave median headless station render times of 7.57 seconds for INF-09 and 7.56 seconds for INF-10. This includes startup and PNG output. First display and sustained frame rate remain part of INF-22.
+
+## Installed Timeline · Pass
+
+The installed Timeline matched the build for 2838759. Native navigation passed. All six window captures were compared with the matched renders at seed 7, year 8610. The platform doors opened at the stop, closed before departure and stayed closed in the mid-run view. The far stop showed the shuttle beside the platform. The overhead view showed both footpaths meeting the street network.
+
+[First station](installed-station.jpg) · [Open](installed-doors.jpg) · [Closed](installed-closed.jpg) · [Mid-run](installed-run.jpg) · [Far terminus](installed-terminus.jpg) · [Walking connections](installed-town.jpg)
