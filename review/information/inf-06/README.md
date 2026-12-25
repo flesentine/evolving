@@ -40,4 +40,10 @@ The development build passed seeds 1–11 at year 8610 with all four frontage an
 
 The release executable passed the same 11 seeds, matching the development coordinates for every garden, shortcut and tower. Seed 7 also passed neighbourhood checks in years 9300 and 9990. Build, verification, installation, year 8610 determinism, the reference café, Modern shops and the Modern transition checks passed.
 
-All six pairs are native headless renders. The installed apps and saver matched the build. Player and Timeline initialized Metal, and Timeline passed navigation checks. Installed window inspection remains pending because the desktop was locked. Oversized pedestrians and animals are visible in the comparisons and remain separate work.
+All six pairs are native headless renders. The installed apps and saver matched the build. Player and Timeline initialized Metal, and Timeline passed navigation checks. Oversized pedestrians and animals are visible in the comparisons and remain separate work.
+
+## Installed Timeline — Pass
+
+The installed Timeline bundle matched the build for `68c0201`. All six captures at seed 7, year 8610 matched the reference layouts on visual inspection. The app adds controls and uses the window aspect ratio. The two sizes of planted space, seating, clear entrances and the paved shortcut were visible. The native navigation check passed.
+
+[Blocks](installed-blocks.jpg) · [Pocket green](installed-square.jpg) · [Garden](installed-garden.jpg) · [Park](installed-park.jpg) · [Grove](installed-grove.jpg) · [Pedestrian shortcut](installed-path.jpg)
