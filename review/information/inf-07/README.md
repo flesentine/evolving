@@ -47,4 +47,8 @@ The release run passed all 11 seeds and reproduced the reported crossing centres
 
 All seven pairs above are native headless renders. Three alternating runs per version with geometry diagnostics disabled gave a median of 6.70 s for INF-06 and 7.01 s for INF-07 (+4.6%) to generate the crossing PNG and view record. These times include process startup and file output. Display timing and sustained frame rate remain part of INF-22.
 
-Installed Timeline launched at year 8610. Window inspection is pending because the Mac was locked during capture.
+## Installed Timeline — Pass
+
+The installed bundle matched the build for `3b6b0f3`. All seven windows opened at seed 7, year 8610. Visual inspection confirmed the crossing meets the paths on both sides, the cycle lane meets both side streets, and the bicycle and chevron are legible. The same dusk signal showed red and green at the saved animation times. The native navigation test passed. Timeline includes the app controls and uses the window aspect ratio.
+
+[Crossing](installed-crossing.jpg) · [Overhead](installed-overhead.jpg) · [Neighbourhood](installed-town.jpg) · [Lane](installed-lane.jpg) · [Bicycle stencil](installed-cycle.jpg) · [Red](installed-red.jpg) · [Green](installed-green.jpg)
