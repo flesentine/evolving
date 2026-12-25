@@ -1614,6 +1614,8 @@ final class Renderer: NSObject, MTKViewDelegate {
             for link in modernLayout.links { civicPaving.append(link.paving) }
             informationStreet = InformationStreet.plan(&geometry, scene: scene, site: &site,
                 layout: modernLayout, clearance: &classicalHomeClearance, paving: &civicPaving)
+            InformationVehicle.park(in: &geometry, scene: scene, site: &site, layout: &modernLayout,
+                                    clearance: &classicalHomeClearance, paving: &civicPaving)
             do { try scene.cutStreets(around: informationStreet.markings, inlay: ModernStreet.paint) }
             catch { NSLog("Evolving: Information street crossings failed — \(error)") }
         }

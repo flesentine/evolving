@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.03570441797637,
+    0.023434945999999998,
+    -0.24818158794508
+  ],
+  "fov": 50,
+  "height": 900,
+  "hour": 11,
+  "precipitation": 0,
+  "provenance": "INF-08 shuttle",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.03517911,
+    0.021070946,
+    -0.24150868
+  ],
+  "width": 1440,
+  "year": 8610
+}

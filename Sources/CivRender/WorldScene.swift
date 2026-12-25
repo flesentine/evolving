@@ -194,6 +194,7 @@ final class WorldScene {
         if ModernReference.enabled { referencePaths.append(ModernReference.path) }
         let renaissancePaths = RenaissanceHome.allCases.map(\.path) + RenaissanceProps.Kind.allCases.map(\.path)
         let industrialPaths = IndustrialHome.allCases.map(\.path) + IndustrialWorks.allCases.map(\.path)
+        referencePaths += InformationVehicle.allCases.map(\.path)
         referencePaths += ModernVehicle.allCases.map(\.path)
         referencePaths += ModernFrontage.allCases.map(\.path)
         referencePaths += ModernFrontage.towers.map { $0.path + "-far" }

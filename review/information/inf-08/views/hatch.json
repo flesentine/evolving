@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.1538731455514,
+    0.022904380000000002,
+    -0.19517424764480001
+  ],
+  "fov": 38,
+  "height": 900,
+  "hour": 11,
+  "precipitation": 0,
+  "provenance": "INF-08 hatch",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.15527843,
+    0.020486380000000002,
+    -0.20103888
+  ],
+  "width": 1440,
+  "year": 8610
+}

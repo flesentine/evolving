@@ -175,6 +175,9 @@ enum RiverReview {
         if ProcessInfo.processInfo.environment["EVOLVING_MOD08_CHECK"] == "1" {
             try ModernVehicleCheck.run(renderer)
         }
+        if ProcessInfo.processInfo.environment["EVOLVING_INF08_CHECK"] == "1" {
+            try ModernVehicleCheck.run(renderer, information: true)
+        }
         if ProcessInfo.processInfo.environment["EVOLVING_INF07_CHECK"] == "1" {
             try InformationStreetCheck.run(renderer)
         }

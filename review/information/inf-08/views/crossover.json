@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.14082595943126,
+    0.024770567,
+    -0.18364129433041998
+  ],
+  "fov": 38,
+  "height": 900,
+  "hour": 11,
+  "precipitation": 0,
+  "provenance": "INF-08 crossover",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.1356323,
+    0.021844567,
+    -0.17835489
+  ],
+  "width": 1440,
+  "year": 8610
+}

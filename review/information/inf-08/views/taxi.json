@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.12527239705292,
+    0.022898084,
+    -0.22893786971798002
+  ],
+  "fov": 38,
+  "height": 900,
+  "hour": 11,
+  "precipitation": 0,
+  "provenance": "INF-08 taxi",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.1305625,
+    0.019872083999999998,
+    -0.22376317
+  ],
+  "width": 1440,
+  "year": 8610
+}
