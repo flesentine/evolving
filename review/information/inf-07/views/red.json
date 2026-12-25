@@ -1,0 +1,24 @@
+{
+  "animationTime": 0.05,
+  "eye": [
+    0.198949124504,
+    0.022628662,
+    -0.15471861153000002
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 19,
+  "precipitation": 0,
+  "provenance": "INF-07 red",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.19529851,
+    0.021658662000000002,
+    -0.15112932
+  ],
+  "width": 1440,
+  "year": 8610
+}

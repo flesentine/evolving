@@ -68,12 +68,7 @@ enum ModernStreet {
                 }
                 guard clear, continuous(walk, along: along, masks: [streets, paths]) else { continue }
 
-                let count = max(3, Int(width / 0.82))
-                let spacing = width / Float(count)
-                let stripes = (0..<count).map { i -> [Point] in
-                    let offset = (Float(i) + 0.5) * spacing - half
-                    return rectangle(centre + across * (offset / m), along: along, length: 2.4, width: spacing * 0.52)
-                }
+                let stripes = zebra(centre, along: along, width: width)
                 layout.crossings.append(.init(centre: centre, along: along, walk: walk, stripes: stripes))
                 for stripe in stripes { layout.markings.insertFootprint(stripe) }
                 reserved.insertFootprint(rectangle(centre, along: along, length: 6, width: width + 2))
@@ -173,6 +168,17 @@ enum ModernStreet {
             }
         }
         return layout
+    }
+
+    static func zebra(_ centre: Point, along: Point, width: Float) -> [[Point]] {
+        let across = Point(-along.y, along.x)
+        let half = width * 0.5
+        let count = max(3, Int(width / 0.82))
+        let spacing = width / Float(count)
+        return (0..<count).map { i -> [Point] in
+            let offset = (Float(i) + 0.5) * spacing - half
+            return rectangle(centre + across * (offset / m), along: along, length: 2.4, width: spacing * 0.52)
+        }
     }
 
     static func continuous(_ walk: BronzeLayout.Walk, along: Point, masks: [FieldSurface.Mask]) -> Bool {

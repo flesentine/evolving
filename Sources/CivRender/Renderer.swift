@@ -196,6 +196,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         lampGrid = grid
     }
 
+    private(set) var informationStreet = InformationStreet.Layout()
     private(set) var modernStreet = ModernStreet.Layout()
     private(set) var modernLayout = ModernNeighbourhood.Layout()
     private(set) var industrialAccess: [IndustrialAccess.Link] = []
@@ -1408,6 +1409,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 civicPaving.append(wharf.paving)
             }
         }
+        informationStreet = InformationStreet.Layout()
         modernStreet = ModernStreet.Layout()
         lampGrid = nil
         modernLayout = ModernNeighbourhood.Layout()
@@ -1610,6 +1612,10 @@ final class Renderer: NSObject, MTKViewDelegate {
                                   clearance: &classicalHomeClearance, paving: &civicPaving)
             for link in modernLayout.towerLinks { civicPaving.append(link.paving) }
             for link in modernLayout.links { civicPaving.append(link.paving) }
+            informationStreet = InformationStreet.plan(&geometry, scene: scene, site: &site,
+                layout: modernLayout, clearance: &classicalHomeClearance, paving: &civicPaving)
+            do { try scene.cutStreets(around: informationStreet.markings, inlay: ModernStreet.paint) }
+            catch { NSLog("Evolving: Information street crossings failed — \(error)") }
         }
         neighbourhoodTrees.update(modernLayout.trees, device: context.device)
         do { try scene.rebuildClassicalPaving(civicPaving) }
