@@ -292,6 +292,9 @@ enum RiverReview {
             } else if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD12_EXPECT_EMPTY"] == "1" {
                 try ModernPortCheck.checkOmitted(renderer)
             }
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_INF10_CHECK"] == "1" {
+                try InformationRailCheck.run(renderer, time: record.animationTime)
+            }
             if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD11_CHECK"] == "1" {
                 try ModernRailCheck.run(renderer, time: record.animationTime)
             }

@@ -982,7 +982,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         modernRail = nil
         industrialRail = nil
         industrialStation = nil
-        if simulation.era == .industrial || simulation.era == .modern {
+        if simulation.era == .industrial || simulation.era == .modern || simulation.era == .information {
             setRailPath([])
             try? scene.rebuildRail([], color: .zero)
         }
@@ -1626,6 +1626,16 @@ final class Renderer: NSObject, MTKViewDelegate {
             trafficObstacles.insert(classicalHomeClearance)
             informationTraffic = InformationTraffic.plan(geometry.streetLines, scene: scene,
                 layout: informationStreet, obstacles: trafficObstacles)
+            site.solid.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
+            if let plan = ModernRail.plan(streets: geometry.streetLines, site: site, scene: scene, commuter: true) {
+                do {
+                    try scene.rebuildRail(plan.rows.map(\.point), color: SIMD3(0.37,0.36,0.34), industrial: plan.rows)
+                    modernRail = plan
+                    geometry.boxes += plan.boxes
+                    for link in plan.access { civicPaving.append(link.paving) }
+                    classicalHomeClearance.insert(plan.reservation)
+                } catch { NSLog("Evolving: Commuter rail failed — \(error)") }
+            }
         }
         neighbourhoodTrees.update(modernLayout.trees, device: context.device)
         do { try scene.rebuildClassicalPaving(civicPaving) }
@@ -3366,11 +3376,11 @@ final class Renderer: NSObject, MTKViewDelegate {
         birdBatch.update(birds, device: context.device)
     }
 
-    /// The legacy road-offset railway remains in use after Modern.
+    /// Only the Future era still uses the road-offset railway.
     private func rebuildRailPath(_ segments: [RoadBuilder.Segment], era: Era) {
         setRailPath([])
 
-        guard era.rawValue > Era.modern.rawValue else {
+        guard era == .future else {
             try? scene.rebuildRail([], color: .zero)
             return
         }
