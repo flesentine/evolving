@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.08630799790144512,
+    0.045568832000000004,
+    -0.032556066887787734
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 12,
+  "precipitation": 0,
+  "provenance": "INF-06 garden",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.08823534499999999,
+    0.030568832,
+    -0.039923925
+  ],
+  "width": 1440,
+  "year": 8610
+}

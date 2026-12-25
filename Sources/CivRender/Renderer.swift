@@ -1604,9 +1604,14 @@ final class Renderer: NSObject, MTKViewDelegate {
             site.solid.insert(civicPaving.mask)
             ModernFrontage.place(in: &geometry, scene: scene, site: &site, clearance: &classicalHomeClearance,
                                  layout: &modernLayout, information: true)
+            // Restore the fallback lots removed during the frontage search.
+            ClassicalPaving.reserve(geometry, in: &site)
+            InformationGreen.plan(&geometry, scene: scene, site: &site, layout: &modernLayout,
+                                  clearance: &classicalHomeClearance, paving: &civicPaving)
             for link in modernLayout.towerLinks { civicPaving.append(link.paving) }
             for link in modernLayout.links { civicPaving.append(link.paving) }
         }
+        neighbourhoodTrees.update(modernLayout.trees, device: context.device)
         do { try scene.rebuildClassicalPaving(civicPaving) }
         catch { NSLog("Evolving: Classical paving failed — \(error)") }
         do { try scene.rebuildClassicalApproaches(approachPaving) }
@@ -3481,6 +3486,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         InstanceBatch(mesh: scene.treeMesh, device: context.device, capacity: 1024)
     }()
 
+    private lazy var neighbourhoodTrees = InstanceBatch(mesh: scene.gardenTreeMesh, device: context.device, capacity: 128)
+    func submittedGardenTrees() -> [InstanceData] { readInstances(neighbourhoodTrees) }
+
     private lazy var broadleafBatch: InstanceBatch = {
         InstanceBatch(mesh: scene.treeBroadleafMesh, device: context.device, capacity: 1024)
     }()
@@ -4342,7 +4350,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setVertexBuffer(buffer, offset: 0, index: 2)
             draw(banks, with: encoder, instances: 1)
         }
-        for batch in [boxBatch, treeBatch, broadleafBatch, coneBatch] where batch.count > 0 {
+        for batch in [boxBatch, treeBatch, broadleafBatch, neighbourhoodTrees, coneBatch] where batch.count > 0 {
             encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
             draw(batch.mesh, with: encoder, instances: batch.count)
         }
@@ -4984,7 +4992,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setVertexBuffer(motorLights.buffer, offset: 0, index: 2)
             draw(motorLights.mesh, with: encoder, instances: motorLights.count)
         }
-        for batch in [boxBatch, gableBatch, archBatch, roadPropBatch, roadPropGableBatch, catEyeBatch, crestBatch, emblemBatch, trafficLightBatch, treeBatch, broadleafBatch, coneBatch, lampBatch, carBatch, cartBatch, boatHullBatch, boatSailBatch, trainBatch, birdBatch, personBatch, personHeadBatch, personHeadBrimBatch, personLegBatch, personArmBatch, carryBatch, animalBatch] where batch.count > 0 {
+        for batch in [boxBatch, gableBatch, archBatch, roadPropBatch, roadPropGableBatch, catEyeBatch, crestBatch, emblemBatch, trafficLightBatch, treeBatch, broadleafBatch, neighbourhoodTrees, coneBatch, lampBatch, carBatch, cartBatch, boatHullBatch, boatSailBatch, trainBatch, birdBatch, personBatch, personHeadBatch, personHeadBrimBatch, personLegBatch, personArmBatch, carryBatch, animalBatch] where batch.count > 0 {
             encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
             draw(batch.mesh, with: encoder, instances: batch.count)
         }

@@ -37,6 +37,7 @@ final class WorldScene {
     let birdMesh: Mesh
     let treeMesh: Mesh
     let treeBroadleafMesh: Mesh
+    let gardenTreeMesh: Mesh
     let gableMesh: Mesh
     let archMesh: Mesh
     let signPlateMesh: Mesh
@@ -166,6 +167,7 @@ final class WorldScene {
                              vertices: Geometry.sphere(radius: 0.5, rings: 5, segments: 8))
         birdMesh = try Mesh(device: context.device, vertices: Geometry.bird())
         treeMesh = try Mesh(device: context.device, vertices: Geometry.tree())
+        gardenTreeMesh = try Mesh(device: device, vertices: Geometry.treeBroadleaf(rgb: SIMD3(0.23, 0.42, 0.12), slender: true))
         treeBroadleafMesh = try Mesh(device: context.device, vertices: Geometry.treeBroadleaf())
         gableMesh = try Mesh(device: context.device, vertices: Geometry.gable())
         archMesh = try Mesh(device: context.device, vertices: Geometry.arch())

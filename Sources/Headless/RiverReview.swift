@@ -260,6 +260,9 @@ enum RiverReview {
             let output = directory.appendingPathComponent(mode + ".png")
             _ = try Snapshot.write(renderer: renderer, width: record.width, height: record.height,
                 time: record.animationTime, to: output)
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_INF06_CHECK"] == "1" {
+                try InformationGreenCheck.run(renderer)
+            }
             if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_INF05_CHECK"] == "1" {
                 try ModernHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]),
                                         information: true, towers: true)

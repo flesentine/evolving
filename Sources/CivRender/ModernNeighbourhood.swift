@@ -22,6 +22,10 @@ enum ModernNeighbourhood {
         var benches: [simd_float4x4] = []
         var parks: [Patch] = []
         var bays: [Patch] = []
+        var gardens: [InformationGreen.Garden] = []
+        var shortcuts: [BronzeLayout.Walk] = []
+        var trees: [InstanceData] = []
+        var greenPaving = ClassicalPaving.MeshData()
     }
 
     static func strip(_ a: Point, _ b: Point, side: Point, width: Float,
@@ -185,6 +189,14 @@ enum ModernNeighbourhood {
             }
         }
 
+        footways(geometry, scene: scene, site: site, layout: &layout, clearance: &clearance, paving: &paving)
+    }
+
+    static func footways(_ geometry: CityBuilder.Geometry, scene: WorldScene, site: BronzeLayout.Site,
+                         layout: inout Layout, clearance: inout FieldSurface.Mask,
+                         paving: inout ClassicalPaving.MeshData) {
+        let streets = FieldSurface.Mask(mesh: scene.streetMesh)
+        let entrances = layout.links + layout.towerLinks
         // Extend pavements along occupied street edges. Only retain spans with
         // actual asphalt alongside them. Clip around approaches and street furniture.
         var proposals: [Patch] = []
@@ -196,7 +208,7 @@ enum ModernNeighbourhood {
             for sign: Float in [-1, 1] {
                 let out = Point(-along.y, along.x) * sign
                 let edge = a + out * (line.width / 2)
-                for link in layout.links {
+                for link in entrances {
                     let delta = link.walk.b - edge
                     let t = simd_dot(delta, along)
                     guard t >= 0, t <= length, abs(simd_dot(delta, out)) < 1.25 / metres,

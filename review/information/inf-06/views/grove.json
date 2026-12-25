@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.14319084149544115,
+    0.028720543,
+    0.23109137698966073
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 12,
+  "precipitation": 0,
+  "provenance": "INF-06 grove",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.15743479,
+    0.019720543,
+    0.225696015
+  ],
+  "width": 1440,
+  "year": 8610
+}
