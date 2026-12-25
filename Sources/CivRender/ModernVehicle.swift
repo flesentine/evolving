@@ -36,11 +36,16 @@ enum ModernVehicle: String, CaseIterable {
     // transverse sample for the bicycle, whose two contacts are collinear.
     static func parkedModel(at p: SIMD2<Float>, side: SIMD2<Float>, forward: SIMD2<Float>,
                             axles a: SIMD2<Float>, paving: FieldSurface.Mask) -> simd_float4x4? {
+        fittedModel(at: p, side: side, forward: forward, axles: a, height: paving.height(at:))
+    }
+
+    static func fittedModel(at p: SIMD2<Float>, side: SIMD2<Float>, forward: SIMD2<Float>,
+                            axles a: SIMD2<Float>, height: (SIMD2<Float>) -> Float?) -> simd_float4x4? {
         let metres = RiverGraph.metresPerUnit
         let x = side * (max(a.x, 0.22) / metres)
         let z = forward * (a.y / metres)
-        guard let fl = paving.height(at: p + z - x), let fr = paving.height(at: p + z + x),
-              let bl = paving.height(at: p - z - x), let br = paving.height(at: p - z + x) else { return nil }
+        guard let fl = height(p + z - x), let fr = height(p + z + x),
+              let bl = height(p - z - x), let br = height(p - z + x) else { return nil }
         let right = simd_normalize(SIMD3(x.x, ((fr - fl) + (br - bl)) / 4, x.y))
         let up = simd_normalize(simd_cross(SIMD3(z.x, ((fl - bl) + (fr - br)) / 4, z.y), right))
         let front = simd_cross(right, up)
@@ -50,7 +55,7 @@ enum ModernVehicle: String, CaseIterable {
         for dx in [-a.x, a.x] {
             for dz in [-a.y, a.y] {
                 let tyre = model * SIMD4(dx, 0, dz, 1)
-                guard let h = paving.height(at: SIMD2(tyre.x, tyre.z)),
+                guard let h = height(SIMD2(tyre.x, tyre.z)),
                       abs(h - tyre.y) * metres < 0.025 else { return nil }
             }
         }

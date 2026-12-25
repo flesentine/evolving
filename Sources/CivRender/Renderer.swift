@@ -196,6 +196,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         lampGrid = grid
     }
 
+    private(set) var informationTraffic = InformationTraffic()
     private(set) var informationStreet = InformationStreet.Layout()
     private(set) var modernStreet = ModernStreet.Layout()
     private(set) var modernLayout = ModernNeighbourhood.Layout()
@@ -1409,6 +1410,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 civicPaving.append(wharf.paving)
             }
         }
+        informationTraffic = InformationTraffic()
         informationStreet = InformationStreet.Layout()
         modernStreet = ModernStreet.Layout()
         lampGrid = nil
@@ -1612,12 +1614,18 @@ final class Renderer: NSObject, MTKViewDelegate {
                                   clearance: &classicalHomeClearance, paving: &civicPaving)
             for link in modernLayout.towerLinks { civicPaving.append(link.paving) }
             for link in modernLayout.links { civicPaving.append(link.paving) }
+            // Snapshot solids before the crossing planner reserves the zebra
+            // itself. Keep trees, furniture and fallback buildings in the test.
+            var trafficObstacles = site.solid
             informationStreet = InformationStreet.plan(&geometry, scene: scene, site: &site,
                 layout: modernLayout, clearance: &classicalHomeClearance, paving: &civicPaving)
             InformationVehicle.park(in: &geometry, scene: scene, site: &site, layout: &modernLayout,
                                     clearance: &classicalHomeClearance, paving: &civicPaving)
             do { try scene.cutStreets(around: informationStreet.markings, inlay: ModernStreet.paint) }
             catch { NSLog("Evolving: Information street crossings failed — \(error)") }
+            trafficObstacles.insert(classicalHomeClearance)
+            informationTraffic = InformationTraffic.plan(geometry.streetLines, scene: scene,
+                layout: informationStreet, obstacles: trafficObstacles)
         }
         neighbourhoodTrees.update(modernLayout.trees, device: context.device)
         do { try scene.rebuildClassicalPaving(civicPaving) }
@@ -3654,6 +3662,16 @@ final class Renderer: NSObject, MTKViewDelegate {
     private lazy var motorLights = InstanceBatch(mesh: scene.cubeMesh, device: context.device)
     private var modernSpray: [InstanceData] = []
 
+    private lazy var informationMotors: [(InformationVehicle, InstanceBatch)] = InformationVehicle.allCases.compactMap { kind in
+        guard let mesh = scene.buildingMeshes.first(where: { $0.path == kind.path })?.mesh else { return nil }
+        return (kind, InstanceBatch(mesh: mesh, device: context.device, capacity: 64))
+    }
+
+    func submittedInformationMotors(_ kind: InformationVehicle) -> [InstanceData] {
+        guard let batch = informationMotors.first(where: { $0.0 == kind }) else { return [] }
+        return readInstances(batch.1)
+    }
+
     private lazy var motorBatches: [(ModernVehicle, InstanceBatch)] = ModernTraffic.fleet.compactMap { kind in
         guard let mesh = scene.buildingMeshes.first(where: { $0.path == kind.path })?.mesh else { return nil }
         return (kind, InstanceBatch(mesh: mesh, device: context.device, capacity: 64))
@@ -4427,6 +4445,11 @@ final class Renderer: NSObject, MTKViewDelegate {
                 encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                 draw(batch.mesh, with: encoder, instances: batch.count)
             }
+        } else if Era.at(reviewYear) == .information {
+            for (_, batch) in informationMotors where batch.count > 0 {
+                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                draw(batch.mesh, with: encoder, instances: batch.count)
+            }
         }
         for entry in buildingBatches where entry.batch.count > 0
             && nearbyBuildings.contains(entry.path) {
@@ -4515,6 +4538,14 @@ final class Renderer: NSObject, MTKViewDelegate {
         scenePass.depthAttachment.clearDepth = 1.0
 
         switch Era.at(reviewYear) {
+        case .information:
+            for (kind, batch) in informationMotors {
+                let motors = informationTraffic.trips.compactMap { trip -> InstanceData? in
+                    guard trip.kind == kind, let pose = trip.sample(time) else { return nil }
+                    return InstanceData(model: pose.model, color: SIMD4(1, 1, 1, 0), material: SIMD4(9, 0, 0, 0))
+                }
+                batch.update(motors, device: context.device)
+            }
         case .modern:
             updateModernMotors(time: time)
         case .industrial:
@@ -5023,6 +5054,11 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
             if Era.at(reviewYear) == .modern {
                 for (_, batch) in motorBatches where batch.count > 0 {
+                    encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                    draw(batch.mesh, with: encoder, instances: batch.count)
+                }
+            } else if Era.at(reviewYear) == .information {
+                for (_, batch) in informationMotors where batch.count > 0 {
                     encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                     draw(batch.mesh, with: encoder, instances: batch.count)
                 }

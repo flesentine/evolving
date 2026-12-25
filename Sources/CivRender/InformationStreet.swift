@@ -11,6 +11,7 @@ enum InformationStreet {
     struct Signal {
         let base: Point
         let facing: Point
+        let clock: InformationSignalClock
         let parts: [InstanceData]
     }
 
@@ -136,6 +137,7 @@ enum InformationStreet {
     }
 
     private static func signal(_ base: Point, facing: Point, ground: Float, phase: Float) -> Signal {
+        let clock = InformationSignalClock(phase: phase, bias: 0.5)
         let iron = SIMD4<Float>(0.07, 0.09, 0.10, 0)
         func box(_ reach: Float, _ height: Float, _ size: SIMD3<Float>, _ colour: SIMD4<Float>,
                  lens: Bool = false) -> InstanceData {
@@ -144,7 +146,7 @@ enum InformationStreet {
             let z = Point(-facing.y, facing.x) * (size.z / m)
             let model = simd_float4x4(columns: (SIMD4(x.x, 0, x.y, 0), SIMD4(0, size.y / m, 0, 0),
                 SIMD4(z.x, 0, z.y, 0), SIMD4(p.x, ground + height / m, p.y, 1)))
-            return InstanceData(model: model, color: colour, material: lens ? SIMD4(15, phase, 0.5, 0) : .zero)
+            return InstanceData(model: model, color: colour, material: lens ? SIMD4(15, clock.phase, clock.bias, 0) : .zero)
         }
         var parts = [
             box(0, 0.05, SIMD3(0.34, 0.38, 0.34), iron),
@@ -157,7 +159,7 @@ enum InformationStreet {
             parts.append(box(0.15, h, SIMD3(0.075, 0.225, 0.225), colour, lens: true))
             parts.append(box(0.19, h + 0.14, SIMD3(0.2, 0.035, 0.32), iron))
         }
-        return Signal(base: base, facing: facing, parts: parts)
+        return Signal(base: base, facing: facing, clock: clock, parts: parts)
     }
 
     // Look for two side streets that can take the full width of a cycle lane.
