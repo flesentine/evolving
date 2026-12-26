@@ -1658,9 +1658,26 @@ final class Renderer: NSObject, MTKViewDelegate {
                 terminalBatch.update(service.terminals(scene).boxes, device: context.device)
                 for (i, stop) in service.stops.enumerated() {
                     civicPaving.append(stop.paving)
-                    classicalHomeClearance.insertFootprint(service.footprint(i))
-                    classicalHomeClearance.insertFootprint(stop.walk.outline)
+                    for polygon in [service.footprint(i), stop.walk.outline] {
+                        classicalHomeClearance.insertFootprint(polygon)
+                        site.solid.insertFootprint(polygon)
+                    }
                 }
+            }
+            site.solid.insert(FieldSurface.Mask(mesh: scene.streetMesh))
+            var towers = FieldSurface.Mask()
+            for form in ModernFrontage.towers {
+                for building in geometry.buildings[form.path] ?? [] {
+                    towers.insertFootprint(RiverPlacement.transformed(RiverPlacement.authoredBounds(form.path), by: building.model))
+                }
+            }
+            if let field = ModernAirport.plan(towns: livingSettlements, site: site,
+                                              obstacles: trafficObstacles, towers: towers),
+               let fill = try? Mesh(device: context.device, vertices: field.shoulders(scene)) {
+                airport = field
+                runwayShoulders = fill
+                classicalHomeClearance.insertFootprint(field.outline)
+                classicalHomeClearance.insertFootprint(field.apron)
             }
         }
         neighbourhoodTrees.update(modernLayout.trees, device: context.device)
@@ -2954,7 +2971,8 @@ final class Renderer: NSObject, MTKViewDelegate {
             portBatch.update([], device: context.device)
         }
         if let airport {
-            airBatch.update(airport.instances(time: time), device: context.device)
+            let parts = era == .information ? airport.informationInstances(time: time) : airport.instances(time: time)
+            airBatch.update(parts, device: context.device)
         } else if airBatch.count > 0 {
             airBatch.update([], device: context.device)
         }

@@ -1,0 +1,24 @@
+{
+  "animationTime": 19.997787143782137,
+  "eye": [
+    -0.0025038999999999895,
+    0.078160202,
+    -0.21826634
+  ],
+  "fov": 42,
+  "height": 900,
+  "hour": 10,
+  "precipitation": 0,
+  "provenance": "INF-13 circuit",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    0.014496100000000005,
+    0.07266020200000001,
+    -0.20726634
+  ],
+  "width": 1440,
+  "year": 8610
+}

@@ -292,6 +292,11 @@ enum RiverReview {
             } else if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD12_EXPECT_EMPTY"] == "1" {
                 try ModernPortCheck.checkOmitted(renderer)
             }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_INF13_CHECK"],
+               check == "1" || check == "matrix" {
+                try ModernAirportCheck.run(renderer, time: record.animationTime,
+                                           expectEmpty: check == "matrix" && renderer.airport == nil, information: true)
+            }
             if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_INF12_CHECK"],
                check == "1" || check == "matrix" {
                 try InformationFerryCheck.run(renderer, time: record.animationTime, allowOmission: check == "matrix")
