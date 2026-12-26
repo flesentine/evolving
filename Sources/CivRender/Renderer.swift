@@ -211,6 +211,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var factory: ModernFactory?
     private(set) var airport: ModernAirport?
     private(set) var modernPort: ModernPort?
+    private(set) var ferry: InformationFerry?
     private(set) var waterfront: InformationWaterfront?
     private(set) var modernRail: ModernRail?
     private(set) var freight: IndustrialTrain?
@@ -980,6 +981,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         factory = nil
         airport = nil
         modernPort = nil
+        if ferry != nil { ferryBatch?.update([], device: context.device) }
+        ferry = nil
+        if terminalBatch.count > 0 { terminalBatch.update([], device: context.device) }
         waterfront = nil
         modernRail = nil
         industrialRail = nil
@@ -1646,6 +1650,17 @@ final class Renderer: NSObject, MTKViewDelegate {
                 classicalHomeClearance.insertFootprint(front.outline)
                 classicalHomeClearance.insertFootprint(front.walk.outline)
                 geometry.boxes.insert(contentsOf: front.boxes, at: geometry.boxes.count - (modernRail?.boxes.count ?? 0))
+            }
+            site.solid.insert(classicalHomeClearance)
+            if let service = InformationFerry.plan(towns: livingSettlements, lines: geometry.streetLines,
+                                                   scene: scene, site: site) {
+                ferry = service
+                terminalBatch.update(service.terminals(scene).boxes, device: context.device)
+                for (i, stop) in service.stops.enumerated() {
+                    civicPaving.append(stop.paving)
+                    classicalHomeClearance.insertFootprint(service.footprint(i))
+                    classicalHomeClearance.insertFootprint(stop.walk.outline)
+                }
             }
         }
         neighbourhoodTrees.update(modernLayout.trees, device: context.device)
@@ -2930,6 +2945,10 @@ final class Renderer: NSObject, MTKViewDelegate {
             let sample = modernPort.sample(time)
             coasterBatch?.update([sample.hull], device: context.device)
             portBatch.update(sample.parts, device: context.device)
+        } else if let ferry {
+            let sample = ferry.sample(time)
+            ferryBatch?.update([sample.hull], device: context.device)
+            portBatch.update(sample.parts, device: context.device)
         } else if portBatch.count > 0 {
             coasterBatch?.update([], device: context.device)
             portBatch.update([], device: context.device)
@@ -3593,6 +3612,19 @@ final class Renderer: NSObject, MTKViewDelegate {
     private lazy var gableBatch: InstanceBatch = {
         InstanceBatch(mesh: scene.gableMesh, device: context.device, capacity: 1024)
     }()
+
+    private lazy var terminalBatch = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 128)
+    private lazy var ferryBatch: InstanceBatch? = {
+        guard let mesh = try? Mesh(device: context.device, vertices: InformationFerry.hull) else { return nil }
+        return InstanceBatch(mesh: mesh, device: context.device, capacity: 1)
+    }()
+
+    func submittedFerry() -> (terminals: [InstanceData], parts: [InstanceData], hull: [InstanceData], vertices: [Vertex]) {
+        guard let batch = ferryBatch else { return ([],[],[],[]) }
+        let data = batch.mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
+        return (readInstances(terminalBatch), readInstances(portBatch), readInstances(batch),
+                Array(UnsafeBufferPointer(start: data, count: batch.mesh.vertexCount)))
+    }
 
     private lazy var coasterBatch: InstanceBatch? = {
         guard let mesh = try? Mesh(device: context.device, vertices: ModernPort.hull) else { return nil }
@@ -4449,7 +4481,13 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
             draw(batch.mesh, with: encoder, instances: batch.count)
         }
-        if modernPort != nil && portBatch.count > 0 {
+        if ferry != nil, let batch = ferryBatch, batch.count > 0 {
+            encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+            draw(batch.mesh, with: encoder, instances: batch.count)
+            encoder.setVertexBuffer(terminalBatch.buffer, offset: 0, index: 2)
+            draw(terminalBatch.mesh, with: encoder, instances: terminalBatch.count)
+        }
+        if (modernPort != nil || ferry != nil) && portBatch.count > 0 {
             encoder.setVertexBuffer(portBatch.buffer, offset: 0, index: 2)
             draw(portBatch.mesh, with: encoder, instances: portBatch.count)
         }
@@ -5044,7 +5082,13 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
             draw(batch.mesh, with: encoder, instances: batch.count)
         }
-        if modernPort != nil && portBatch.count > 0 {
+        if ferry != nil, let batch = ferryBatch, batch.count > 0 {
+            encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+            draw(batch.mesh, with: encoder, instances: batch.count)
+            encoder.setVertexBuffer(terminalBatch.buffer, offset: 0, index: 2)
+            draw(terminalBatch.mesh, with: encoder, instances: terminalBatch.count)
+        }
+        if (modernPort != nil || ferry != nil) && portBatch.count > 0 {
             encoder.setVertexBuffer(portBatch.buffer, offset: 0, index: 2)
             draw(portBatch.mesh, with: encoder, instances: portBatch.count)
         }

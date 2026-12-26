@@ -1,0 +1,24 @@
+{
+  "animationTime": 0,
+  "eye": [
+    -0.67524211198,
+    0.006,
+    -0.10803331903999999
+  ],
+  "fov": 48,
+  "height": 900,
+  "hour": 11,
+  "precipitation": 0,
+  "provenance": "INF-12 boarding",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 3,
+  "snow": false,
+  "target": [
+    -0.68371846786,
+    0.0019,
+    -0.09763373287999999
+  ],
+  "width": 1440,
+  "year": 8610
+}

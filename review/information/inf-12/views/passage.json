@@ -1,0 +1,24 @@
+{
+  "animationTime": 15.471043,
+  "eye": [
+    -0.7078266376036668,
+    0.005,
+    -0.0586020683683479
+  ],
+  "fov": 48,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "INF-12 passage",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 3,
+  "snow": false,
+  "target": [
+    -0.6971065130636668,
+    0.002,
+    -0.0469797221483479
+  ],
+  "width": 1440,
+  "year": 8610
+}
