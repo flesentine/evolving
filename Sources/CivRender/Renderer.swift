@@ -211,6 +211,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var factory: ModernFactory?
     private(set) var airport: ModernAirport?
     private(set) var modernPort: ModernPort?
+    private(set) var waterfront: InformationWaterfront?
     private(set) var modernRail: ModernRail?
     private(set) var freight: IndustrialTrain?
     private(set) var industrialCart: IndustrialCart.Route?
@@ -979,6 +980,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         factory = nil
         airport = nil
         modernPort = nil
+        waterfront = nil
         modernRail = nil
         industrialRail = nil
         industrialStation = nil
@@ -1635,6 +1637,15 @@ final class Renderer: NSObject, MTKViewDelegate {
                     for link in plan.access { civicPaving.append(link.paving) }
                     classicalHomeClearance.insert(plan.reservation)
                 } catch { NSLog("Evolving: Commuter rail failed — \(error)") }
+            }
+            if let rail = modernRail { site.solid.insert(rail.reservation) }
+            if let front = InformationWaterfront.plan(towns: livingSettlements, lines: geometry.streetLines,
+                                                      scene: scene, site: site) {
+                waterfront = front
+                civicPaving.append(front.paving)
+                classicalHomeClearance.insertFootprint(front.outline)
+                classicalHomeClearance.insertFootprint(front.walk.outline)
+                geometry.boxes.insert(contentsOf: front.boxes, at: geometry.boxes.count - (modernRail?.boxes.count ?? 0))
             }
         }
         neighbourhoodTrees.update(modernLayout.trees, device: context.device)

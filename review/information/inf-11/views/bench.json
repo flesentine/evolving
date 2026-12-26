@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.64228154185,
+    0.0068000000000000005,
+    0.334943581732
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 15,
+  "precipitation": 0,
+  "provenance": "INF-11 bench",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 8,
+  "snow": false,
+  "target": [
+    0.649482925776,
+    0.00365,
+    0.32610389513
+  ],
+  "width": 1440,
+  "year": 8610
+}

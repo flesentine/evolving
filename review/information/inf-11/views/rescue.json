@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.64661913573,
+    0.0052,
+    0.320037701678
+  ],
+  "fov": 42,
+  "height": 900,
+  "hour": 15,
+  "precipitation": 0,
+  "provenance": "INF-11 rescue",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 8,
+  "snow": false,
+  "target": [
+    0.6511479832335999,
+    0.0035,
+    0.3232407530114
+  ],
+  "width": 1440,
+  "year": 8610
+}

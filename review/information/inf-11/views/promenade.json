@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.66027695419,
+    0.0098,
+    0.33534991776399997
+  ],
+  "fov": 48,
+  "height": 900,
+  "hour": 11,
+  "precipitation": 0,
+  "provenance": "INF-11 promenade",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 8,
+  "snow": false,
+  "target": [
+    0.6495055,
+    0.0028,
+    0.32510415
+  ],
+  "width": 1440,
+  "year": 8610
+}
