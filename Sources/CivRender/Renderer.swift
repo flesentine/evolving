@@ -209,6 +209,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var services: [ModernServices] = []
     private(set) var powerLine: ModernPower?
     private(set) var factory: ModernFactory?
+    private(set) var relay: InformationTelecom?
     private(set) var airport: ModernAirport?
     private(set) var modernPort: ModernPort?
     private(set) var ferry: InformationFerry?
@@ -980,6 +981,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         factory = nil
         airport = nil
+        relay = nil
         modernPort = nil
         if ferry != nil { ferryBatch?.update([], device: context.device) }
         ferry = nil
@@ -1678,6 +1680,12 @@ final class Renderer: NSObject, MTKViewDelegate {
                 runwayShoulders = fill
                 classicalHomeClearance.insertFootprint(field.outline)
                 classicalHomeClearance.insertFootprint(field.apron)
+            }
+            if let station = InformationTelecom.plan(livingSettlements, site: site, airport: airport) {
+                relay = station
+                classicalHomeClearance.insertFootprint(station.outline)
+                let reserved = (modernRail?.boxes.count ?? 0) + (waterfront?.boxes.count ?? 0)
+                geometry.boxes.insert(contentsOf: station.boxes, at: geometry.boxes.count - reserved)
             }
         }
         neighbourhoodTrees.update(modernLayout.trees, device: context.device)
@@ -3392,6 +3400,8 @@ final class Renderer: NSObject, MTKViewDelegate {
                     if let loop = cycleLoop, RiverPlacement.rectanglesOverlap(
                         RiverPlacement.transformed(ModernAirport.animalBounds,by:model),loop.outline) { continue }
                     if services.contains(where: { $0.excludes(model) }) { continue }
+                    if let relay, RiverPlacement.rectanglesOverlap(relay.outline,
+                        RiverPlacement.transformed(ModernAirport.animalBounds, by: model)) { continue }
                     if powerLine?.excludes(model) == true || factory?.excludes(model) == true || airport?.excludes(model) == true { continue }
                     if let modernRail, modernRail.reservation.intersectsFootprint(
                         RiverPlacement.transformed(ModernRail.animalBounds, by: model)) { continue }
