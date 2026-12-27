@@ -332,6 +332,9 @@ enum RiverReview {
             if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD18_CHECK"] {
                 try ModernLeisureCheck.run(renderer,time:record.animationTime,empty:check == "empty")
             }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_INF19_CHECK"] {
+                try InformationLeisureCheck.run(renderer, time:record.animationTime, empty:check == "empty")
+            }
             if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_INF18_CHECK"] != nil {
                 try ModernPeopleCheck.run(renderer, time: record.animationTime, empty: false, information: true, routines: true)
             } else if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_INF17_CHECK"] {

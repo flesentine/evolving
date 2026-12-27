@@ -418,6 +418,10 @@ final class Renderer: NSObject, MTKViewDelegate {
     func submittedFarm() -> ([InstanceData],[InstanceData]) {
         (readInstances(farmBoxes),farmRounds.map(readInstances) ?? [])
     }
+    private var gardenExclusion = FieldSurface.Mask()
+    private(set) var gardenLife = [InformationLeisure]()
+    private lazy var gardenLifeBatch = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 768)
+    func submittedGardenLife() -> [InstanceData] { readInstances(gardenLifeBatch) }
     private(set) var cycleLoop: ModernLeisure.Circuit?
     private lazy var leisureBatch = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 512)
     func submittedLeisure() -> [InstanceData] { readInstances(leisureBatch) }
@@ -1936,6 +1940,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             ? classicalHomeClearance : FieldSurface.Mask()
         townActivities = TownActivity.choose(geometry.activityCandidates, geometry: geometry, scene: scene,
                                              reserved: townActivityClearance)
+        gardenExclusion = FieldSurface.Mask()
+        if simulation.era == .information {
+            for garden in modernLayout.gardens { gardenExclusion.insertFootprint(garden.outline) }
+        }
+        gardenLife = simulation.era == .information && informationReference == nil
+            ? InformationLeisure.plan(modernLayout, seed: simulation.seed, scene: scene) : []
         informationWalkers = simulation.era == .information && informationReference == nil
             ? ModernPeople.plan(layout: modernLayout, services: [], activities: townActivities,
                                 seed: simulation.seed, scene: scene,
@@ -3169,6 +3179,10 @@ final class Renderer: NSObject, MTKViewDelegate {
             modernWalkerBatch.update([], device: context.device)
         }
         let contemporary = currentEra == .information && informationReference == nil
+        if contemporary || gardenLifeBatch.count > 0 {
+            let parts = contemporary ? gardenLife.flatMap { $0.instances(time,scene:scene) } : []
+            gardenLifeBatch.update(parts,device:context.device)
+        }
         if contemporary {
             var figures = [InstanceData]()
             figures.reserveCapacity(informationWalkers.count * 36)
@@ -3433,6 +3447,10 @@ final class Renderer: NSObject, MTKViewDelegate {
                         RiverPlacement.transformed(ModernAirport.animalBounds,by:model),tower.outline) { continue }
                     if let farm = modernFarm, RiverPlacement.rectanglesOverlap(
                         RiverPlacement.transformed(ModernAirport.animalBounds,by:model),farm.outline) { continue }
+                    if contemporary {
+                        let animal = RiverPlacement.transformed(ModernAirport.animalBounds,by:model)
+                        if gardenExclusion.intersectsFootprint(animal) { continue }
+                    }
                     if let loop = cycleLoop, RiverPlacement.rectanglesOverlap(
                         RiverPlacement.transformed(ModernAirport.animalBounds,by:model),loop.outline) { continue }
                     if services.contains(where: { $0.excludes(model) }) { continue }
@@ -4513,6 +4531,10 @@ final class Renderer: NSObject, MTKViewDelegate {
                 draw(batch.mesh, with: encoder, instances: batch.count)
             }
         }
+        if gardenLifeBatch.count > 0 {
+            encoder.setVertexBuffer(gardenLifeBatch.buffer, offset: 0, index: 2)
+            draw(gardenLifeBatch.mesh, with: encoder, instances: gardenLifeBatch.count)
+        }
         if leisureBatch.count > 0 {
             encoder.setVertexBuffer(leisureBatch.buffer, offset: 0, index: 2)
             draw(leisureBatch.mesh, with: encoder, instances: leisureBatch.count)
@@ -5117,6 +5139,10 @@ final class Renderer: NSObject, MTKViewDelegate {
                 encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
                 draw(batch.mesh, with: encoder, instances: batch.count)
             }
+        }
+        if gardenLifeBatch.count > 0 {
+            encoder.setVertexBuffer(gardenLifeBatch.buffer, offset: 0, index: 2)
+            draw(gardenLifeBatch.mesh, with: encoder, instances: gardenLifeBatch.count)
         }
         if leisureBatch.count > 0 {
             encoder.setVertexBuffer(leisureBatch.buffer, offset: 0, index: 2)
