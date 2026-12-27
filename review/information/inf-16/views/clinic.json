@@ -1,0 +1,24 @@
+{
+  "animationTime": 0,
+  "eye": [
+    -0.1121998988,
+    0.025657199000000002,
+    0.19396733240000003
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "INF-16 clinic",
+  "schemaVersion": 1,
+  "season": 0.22,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    -0.10267897200000001,
+    0.023257199,
+    0.1832737838
+  ],
+  "width": 1440,
+  "year": 8610
+}

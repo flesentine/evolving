@@ -209,6 +209,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var services: [ModernServices] = []
     private(set) var powerLine: ModernPower?
     private(set) var factory: ModernFactory?
+    private(set) var facilities = [InformationCivic]()
     private(set) var energy: InformationEnergy?
     private(set) var relay: InformationTelecom?
     private(set) var airport: ModernAirport?
@@ -970,6 +971,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         industrialInheritanceRejections = [:]
         runwayShoulders = nil
         if powerLine != nil || energy != nil { powerBatch.update([], device: context.device) }
+        facilities = []
         energy = nil
         powerLine = nil
         cycleLoop = nil
@@ -1691,7 +1693,17 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
             if let relay { site.solid.insertFootprint(relay.outline) }
             energy = InformationEnergy.plan(livingSettlements, site:site, airport:airport)
-            if let energy { classicalHomeClearance.insertFootprint(energy.outline) }
+            if let energy {
+                classicalHomeClearance.insertFootprint(energy.outline)
+                site.solid.insertFootprint(energy.outline)
+            }
+            facilities = InformationCivic.plan(geometry.streetLines, scene:scene, site:&site, airport:airport)
+            let tail = (modernRail?.boxes.count ?? 0) + (waterfront?.boxes.count ?? 0) + (relay?.boxes.count ?? 0)
+            for facility in facilities {
+                classicalHomeClearance.insertFootprint(facility.plot)
+                civicPaving.append(facility.paving)
+                geometry.boxes.insert(contentsOf:facility.boxes, at:geometry.boxes.count-tail)
+            }
         }
         neighbourhoodTrees.update(modernLayout.trees, device: context.device)
         do { try scene.rebuildClassicalPaving(civicPaving) }
@@ -3406,6 +3418,8 @@ final class Renderer: NSObject, MTKViewDelegate {
                     if let loop = cycleLoop, RiverPlacement.rectanglesOverlap(
                         RiverPlacement.transformed(ModernAirport.animalBounds,by:model),loop.outline) { continue }
                     if services.contains(where: { $0.excludes(model) }) { continue }
+                    if facilities.contains(where: { RiverPlacement.rectanglesOverlap($0.plot,
+                        RiverPlacement.transformed(ModernAirport.animalBounds, by: model)) }) { continue }
                     if let energy, RiverPlacement.rectanglesOverlap(energy.outline,
                         RiverPlacement.transformed(ModernAirport.animalBounds, by: model)) { continue }
                     if let relay, RiverPlacement.rectanglesOverlap(relay.outline,
