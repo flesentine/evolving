@@ -89,6 +89,8 @@ enum ModernPeople {
 
     static func sample(_ route: Route, time: Float, scene: WorldScene, information: Bool = false, into parts: inout [InstanceData]) {
         let pose = route.pose(time), p = pose.position, style = route.style
+        let routine = information ? InformationRoutine(route) : nil
+        let amount = routine?.amount(time: time, offset: route.offset) ?? 0
         let child = style == 5, work = route.worker != nil
         let stature: Float = child ? 1.28 : 1.63+0.03*Float(style)
         let scale = stature/1.76
@@ -109,22 +111,34 @@ enum ModernPeople {
         }
         func limb(_ a: V,_ b: V,_ w: Float,_ color: V) {
             let d = b-a
-            let model = root * translation((a+b)/2) * rotationX(atan2(d.z,d.y))
+            var frame = root * translation((a+b)/2) * rotationX(atan2(d.z,d.y))
+            if routine != nil && d.x != 0 {
+                frame = frame * rotationZ(-atan2(d.x,simd_length(V(0,d.y,d.z))))
+            }
+            let model = frame
                 * scaleMatrix(V(w,simd_length(d)+0.018,w))
             parts.append(.init(model:model,color:SIMD4(color,0)))
         }
         // Hair or cap crown defines height. Shoe centres follow the actual
         // support surface, so the whole character never bobs off the ground.
-        box(V(0,1.72,0),V(0.25,0.08,0.26),work ? cream : dark)
-        box(V(0,1.59,0),V(0.225,0.23,0.23),skin)
-        box(V(0,1.615,-0.096),V(0.247,0.16,0.08),dark)
-        box(V(0,1.565,0.122),V(0.052,0.048,0.04),skin)
+        let head = routine == .watch && amount > 0
+            ? root * translation(V(0,1.46,0)) * rotationX(amount*0.42) * translation(V(0,-1.46,0))
+            : root
+        func headPart(_ centre: V, _ size: V, _ colour: V) {
+            let model = head * translation(centre) * scaleMatrix(size)
+            parts.append(.init(model:model,color:SIMD4(colour,0)))
+        }
+        var arm: (elbow: V, hand: V)?
+        headPart(V(0,1.72,0),V(0.25,0.08,0.26),work ? cream : dark)
+        headPart(V(0,1.59,0),V(0.225,0.23,0.23),skin)
+        headPart(V(0,1.615,-0.096),V(0.247,0.16,0.08),dark)
+        headPart(V(0,1.565,0.122),V(0.052,0.048,0.04),skin)
         box(V(0,1.448,0),V(0.15,0.12,0.15),skin)
         box(V(0,1.13,0),V(0.405,0.56,0.247),jacket)
         box(V(0,0.85,0),V(0.35,0.15,0.22),trousers)
         box(V(0,1.18,0.13),V(0.032,0.45,0.018),cream)
         for side: Float in [-1,1] {
-            box(V(side*0.053,1.61,0.117),V(0.024,0.025,0.014),dark)
+            headPart(V(side*0.053,1.61,0.117),V(0.024,0.025,0.014),dark)
             let step = pose.stride*side
             let x = side*0.105
             let z = step*0.235
@@ -145,9 +159,13 @@ enum ModernPeople {
                 }
                 box(V(x,ground+0.011+lift,z+0.038),V(0.156,0.022,0.27),cream)
             }
-            let hand = V(side*0.257,work ? 1.02-0.1*pose.reach : 0.84+abs(step)*0.05,work ? 0.35 : -step*0.2)
-            let elbow = V(hand.x,1.09,work ? 0.03 : hand.z*0.5-0.04)
-            limb(V(hand.x,1.33,0),elbow,0.132,jacket)
+            var hand = V(side*0.257,work ? 1.02-0.1*pose.reach : 0.84+abs(step)*0.05,work ? 0.35 : -step*0.2)
+            var elbow = V(hand.x,1.09,work ? 0.03 : hand.z*0.5-0.04)
+            if let routine, side == routine.side {
+                (elbow,hand) = routine.arm(step:step,amount:amount)
+                arm = (elbow,hand)
+            }
+            limb(V(side*0.257,1.33,0),elbow,0.132,jacket)
             limb(elbow,hand,0.116,jacket)
             box(hand,V(0.105,0.119,0.105),skin)
         }
@@ -189,5 +207,8 @@ enum ModernPeople {
             }
         }
         if work || style == 0 { box(V(0,1.69,0.13),V(0.25,0.035,0.16),work ? cream : jacket) }
+        if let routine, let arm {
+            routine.props(root:root,elbow:arm.elbow,hand:arm.hand,amount:amount,into:&parts)
+        }
     }
 }
