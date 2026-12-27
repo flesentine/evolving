@@ -162,7 +162,8 @@ enum InformationGreen {
                 let size = SIMD3<Float>(compact ? 2.3 : 3.8, compact ? 3.4 : 5.2, compact ? 2.3 : 3.8)
                 let model = translation(SIMD3(root.x, site.ground(root), root.y)) * scaleMatrix(size / metres)
                 let colour = side > 0 ? SIMD4<Float>(1, 1, 0.87, 0) : SIMD4<Float>(0.66, 0.85, 1.12, 0)
-                layout.trees.append(InstanceData(model: model, color: colour))
+                // Tag the planted canopy for seasonal leaves in the scene shader.
+                layout.trees.append(InstanceData(model: model, color: colour, material: SIMD4(0,3,0,0)))
             }
         }
     }

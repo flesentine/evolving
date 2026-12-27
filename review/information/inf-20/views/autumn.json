@@ -1,0 +1,24 @@
+{
+  "animationTime": 9.113553,
+  "eye": [
+    0.01027759055,
+    0.033909616000000004,
+    -0.1192202336
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "INF-20 autumn",
+  "schemaVersion": 1,
+  "season": 0.57,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    0.0052716018449999996,
+    0.026909616,
+    -0.12183988632750001
+  ],
+  "width": 1440,
+  "year": 8610
+}

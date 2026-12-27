@@ -118,39 +118,70 @@ enum ModernStreetCheck {
 }
 
 extension ModernStreetCheck {
-    static func lights(_ renderer: Renderer, empty: Bool) throws {
-        let lamps = renderer.modernStreet.lamps
+    static func lights(_ renderer: Renderer, empty: Bool, information: Bool = false) throws {
+        let ticket = information ? "INF-20" : "MOD-20"
+        let buffer = information ? renderer.informationLampGrid : renderer.lampGrid
+        let lamps = information ? renderer.informationLamps : renderer.modernStreet.lamps
         if empty {
-            guard lamps.isEmpty, renderer.lampGrid == nil else {
-                throw SnapshotError.write("MOD-20 lighting leaked across era boundary")
+            guard lamps.isEmpty, buffer == nil else {
+                throw SnapshotError.write("\(ticket) lighting leaked across era boundary")
             }
-            print("PASS MOD-20 omitted")
+            print("PASS \(ticket) omitted")
             return
         }
-        guard let grid = renderer.lampGrid, !lamps.isEmpty else {
-            throw SnapshotError.write("MOD-20 missing lamps")
+        guard let grid = buffer, !lamps.isEmpty else {
+            throw SnapshotError.write("\(ticket) missing lamps")
         }
         let side = Renderer.lampGridSide
         let cells = UnsafeBufferPointer(start: grid.contents().assumingMemoryBound(to: SIMD4<Float>.self),
                                         count: side * side)
         var geometry = CityBuilder.Geometry()
-        _ = renderer.readSubmittedStaticInstances(into: &geometry)
+        if information {
+            geometry.boxes = renderer.submittedLamps()
+            let expected = lamps.flatMap(\.parts)
+            guard geometry.boxes.count == expected.count,
+                  zip(geometry.boxes,expected).allSatisfy({ $0.model == $1.model && $0.color == $1.color })
+            else { throw SnapshotError.write("INF-20 stale or incomplete lamp batch") }
+            let scene = renderer.scene
+            var site = BronzeLayout.Site.rendered(in:scene,roads:scene.activityRoads,treeOrigins:[])
+            for mesh in [scene.streetMesh,scene.classicalPavingMesh,scene.fieldMesh,scene.railMesh] {
+                site.solid.insert(FieldSurface.Mask(mesh:mesh))
+            }
+            for (path,instance) in renderer.submittedBuildings() {
+                site.solid.insertFootprint(RiverPlacement.transformed(RiverPlacement.authoredBounds(path),by:instance.model))
+            }
+            let m = RiverGraph.metresPerUnit
+            for (i,lamp) in lamps.enumerated() {
+                let base = geometry.boxes[i*5].model
+                let footprint = RiverPlacement.transformed(RiverPlacement.unitBoxBounds,by:base)
+                let ground = site.ground(lamp.base)
+                guard site.clear(footprint,margin:0.4/m),
+                      footprint.allSatisfy({site.ground($0) > (base * SIMD4(0,-0.5,0,1)).y}),
+                      lamp.parts.filter({ $0.color.w > 1.5 }).count == 1,
+                      let bulb = lamp.parts.last, abs((bulb.model.columns.3.y-ground)*m-4.82) < 0.002
+                else { throw SnapshotError.write("INF-20 ungrounded or obstructed lamp") }
+                let p = bulb.model.columns.3
+                if i < 8 { print("bulb",p.x,p.y,p.z,lamp.base.x,lamp.base.y) }
+            }
+        } else {
+            _ = renderer.readSubmittedStaticInstances(into: &geometry)
+        }
         let positions = Set(geometry.boxes.filter { $0.color.w > 1.5 }.map { $0.model.columns.3 })
         guard cells.filter({ $0.w != 0 }).count == lamps.count else {
-            throw SnapshotError.write("MOD-20 duplicate or missing lamp cell")
+            throw SnapshotError.write("\(ticket) duplicate or missing lamp cell")
         }
         for lamp in lamps {
             guard let bulb = lamp.parts.first(where: { $0.color.w > 1.5 }) else {
-                throw SnapshotError.write("MOD-20 missing bulb")
+                throw SnapshotError.write("\(ticket) missing bulb")
             }
             let p = bulb.model.columns.3
             let x = Int(floor(p.x * RiverChannel.metresPerUnit / Renderer.lampCellMetres)) + side/2
             let z = Int(floor(p.z * RiverChannel.metresPerUnit / Renderer.lampCellMetres)) + side/2
             guard (0..<side).contains(x), (0..<side).contains(z),
                   cells[z * side + x] == p, positions.contains(p) else {
-                throw SnapshotError.write("MOD-20 lamp grid disagrees with submitted bulb")
+                throw SnapshotError.write("\(ticket) lamp grid disagrees with submitted bulb")
             }
         }
-        print("PASS MOD-20", lamps.count, "submitted lamps")
+        print("PASS \(ticket)", lamps.count, "submitted lamps")
     }
 }

@@ -134,6 +134,8 @@ enum ModernFrontage: String, CaseIterable {
             let (model, outline, links) = fit
             var building = original
             building.model = model
+            // Identify authored glass on these buildings only, excluding vehicle glass.
+            if information { building.material.y = form.isTower ? 2 : 1 }
             geometry.buildings[form.path, default: []].append(building)
             if form.isTower { layout.towerLinks += links } else { layout.links += links }
             for area in [outline] + links.map(\.patch.outline) {

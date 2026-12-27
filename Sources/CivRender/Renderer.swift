@@ -73,7 +73,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         var shadow: SIMD4<Float>
         var closeLightViewProjection: simd_float4x4
         var closeShadow: SIMD4<Float>
-        var twilight: SIMD4<Float> // dawn, dusk, Modern lamp grid side, liquid precipitation
+        var twilight: SIMD4<Float> // dawn, dusk, lamp grid side, liquid precipitation
+        var atmosphere = SIMD4<Float>.zero // Information Age, snow intensity, occupied rooms, reserved
     }
 
     /// Must stay byte-identical to `struct PostUniforms` in Shaders.metal.
@@ -177,14 +178,18 @@ final class Renderer: NSObject, MTKViewDelegate {
     static let lampGridSide = 288
     static let lampCellMetres: Float = 7
     private(set) var lampGrid: MTLBuffer?
+    private(set) var informationLampGrid: MTLBuffer?
 
-    private func rebuildLampGrid() {
+    private(set) var informationLamps = [ModernStreet.Lamp]()
+    func submittedLamps() -> [InstanceData] { readInstances(lampBatch) }
+
+    private func makeLampGrid(_ lamps: [ModernStreet.Lamp]) -> MTLBuffer? {
         let side = Self.lampGridSide
         guard let grid = context.device.makeBuffer(length: side * side * MemoryLayout<SIMD4<Float>>.stride,
-                                                   options: .storageModeShared) else { return }
+                                                   options: .storageModeShared) else { return nil }
         let cells = grid.contents().bindMemory(to: SIMD4<Float>.self, capacity: side * side)
         cells.initialize(repeating: .zero, count: side * side)
-        for lamp in modernStreet.lamps {
+        for lamp in lamps {
             guard let bulb = lamp.parts.first(where: { $0.color.w > 1.5 }) else { continue }
             let p = bulb.model.columns.3
             let metres = SIMD2(p.x, p.z) * RiverChannel.metresPerUnit
@@ -193,7 +198,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             guard (0..<side).contains(x), (0..<side).contains(z) else { continue }
             cells[z * side + x] = p
         }
-        lampGrid = grid
+        return grid
     }
 
     private(set) var informationTraffic = InformationTraffic()
@@ -1433,6 +1438,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         informationStreet = InformationStreet.Layout()
         modernStreet = ModernStreet.Layout()
         lampGrid = nil
+        informationLampGrid = nil
+        informationLamps = []
+        if simulation.era == .information { lampBatch.update([], device: context.device) }
         modernLayout = ModernNeighbourhood.Layout()
         modernReferenceStage = nil
         modernIndustrial = nil
@@ -1487,7 +1495,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             modernStreet = ModernStreet.plan(&geometry, scene: scene, site: &site,
                                               clearance: &classicalHomeClearance, paving: civicPaving)
             reserveRoadFurniture(in: &occupied)
-            rebuildLampGrid()
+            lampGrid = makeLampGrid(modernStreet.lamps)
             do { try scene.cutStreets(around: modernStreet.markings, inlay: ModernStreet.paint) }
             catch { NSLog("Evolving: Modern street markings failed — \(error)") }
             for lamp in modernStreet.lamps {
@@ -1711,6 +1719,13 @@ final class Renderer: NSObject, MTKViewDelegate {
                 civicPaving.append(facility.paving)
                 geometry.boxes.insert(contentsOf:facility.boxes, at:geometry.boxes.count-tail)
             }
+            // Fit lights last so no earlier road, facility or garden is displaced.
+            site.solid.insert(classicalHomeClearance)
+            informationLamps = ModernStreet.lighting(geometry.streetLines, crossings:informationStreet.crossings,
+                scene:scene, streets:FieldSurface.Mask(mesh:scene.streetMesh), paths:civicPaving.mask,
+                site:&site, clearance:&classicalHomeClearance)
+            lampBatch.update(informationLamps.flatMap(\.parts),device:context.device)
+            informationLampGrid = makeLampGrid(informationLamps)
         }
         neighbourhoodTrees.update(modernLayout.trees, device: context.device)
         do { try scene.rebuildClassicalPaving(civicPaving) }
@@ -2689,7 +2704,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     /// are barely-visible posts.
     private func rebuildLamps(_ segments: [RoadBuilder.Segment], era: Era) {
         // Modern approach lamps are fitted after buildings and footways.
-        guard era.rawValue >= Era.industrial.rawValue, era != .modern else {
+        guard era.rawValue >= Era.industrial.rawValue, era != .modern, era != .information else {
             lampBatch.update([], device: context.device)
             return
         }
@@ -4966,9 +4981,13 @@ final class Renderer: NSObject, MTKViewDelegate {
             closeLightViewProjection: currentCloseLightVP,
             closeShadow: SIMD4(1.0 / Float(closeShadowSize), 0.00070, 0.00010, validationLegacyWaterDepth ? 1 : 0),
             twilight: SIMD4(light.twilight.x, light.twilight.y,
-                            lampGrid == nil ? 0 : Float(Self.lampGridSide),
+                            lampGrid == nil && informationLampGrid == nil ? 0 : Float(Self.lampGridSide),
                             weather.snow ? 0 : weather.intensity)
         )
+        if Era.at(reviewYear) == .information {
+            let evening = smoothstep(16,19,light.hour) * (1-smoothstep(21,24,light.hour))
+            uniforms.atmosphere = SIMD4(1,weather.snow ? weather.intensity : 0,0.22+0.56*evening,0)
+        }
         lastReviewView = RiverReviewView(seed: reviewSeed, year: reviewYear, hour: light.hour,
             season: uniforms.night.y, precipitation: weather.intensity, snow: weather.snow,
             animationTime: time, eye: [cam.eye.x, cam.eye.y, cam.eye.z],
@@ -4993,7 +5012,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         encoder.setFrontFacing(.counterClockwise)
         encoder.setVertexBytes(&uniforms, length: MemoryLayout<FrameUniforms>.stride, index: 1)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<FrameUniforms>.stride, index: 1)
-        if let lampGrid {
+        if let lampGrid = informationLampGrid ?? lampGrid {
             encoder.setFragmentBuffer(lampGrid, offset: 0, index: 4)
         } else {
             var dark = SIMD4<Float>.zero

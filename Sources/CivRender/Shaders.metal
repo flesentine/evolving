@@ -19,7 +19,8 @@ struct FrameUniforms {
     float4   shadow;          // x = texel size, y = normal offset, z = depth bias, w = unused
     float4x4 closeLightProjection;
     float4   closeShadow;     // same layout as shadow, for the town-scale cascade
-    float4   twilight;        // x = dawn, y = dusk
+    float4   twilight;        // dawn, dusk, lamp grid side, rain
+    float4   atmosphere;      // Information Age, snow intensity, occupied rooms, reserved
 };
 
 struct InstanceData {
@@ -72,6 +73,14 @@ vertex MeshVaryings meshVertex(uint vid [[vertex_id]],
     out.plate = inst.material.y;
     out.bias = inst.material.z;
     out.uv = v.uv;
+    if (u.atmosphere.x > 0.0 && inst.material.x == 9.0 && inst.material.y > 0.0) {
+        // Local facade coordinates in metres. A whole building retains its
+        // window pattern as the camera moves between near and far meshes.
+        float3 metres = (world.xyz - inst.model[3].xyz) * 1000.0;
+        out.local = metres.y;
+        out.bias = dot(metres.xz, float2(out.normal.z,-out.normal.x))
+            + 2.0 * floor(dot(inst.model[3].xz,float2(331,673)));
+    }
     if (inst.material.x == 22.0) {
         // Turf-clad assets use the island's ground treatment on the turf tile.
         // Their masonry and earth faces keep the authored building atlas.
@@ -263,7 +272,7 @@ static float4 oceanSurface(MeshVaryings in, constant FrameUniforms &u,
     // irregular wave fronts in metres so they do not trace the terrain grid.
     float2 seaMetres = p * 1000.0;
     float pixelMetres = length(fwidth(seaMetres));
-    if (u.twilight.z > 0.0 && depth < 0.16) {
+    if (u.twilight.z > 0.0 && u.atmosphere.x == 0.0 && depth < 0.16) {
         float metres = depth * 75.0;
         float band = smoothstep(0.55, 1.6, metres) * (1.0 - smoothstep(4.0, 12.0, metres));
         float speed = t * (0.55 + 0.45 * weather);
@@ -345,10 +354,20 @@ fragment float4 meshFragment(MeshVaryings in [[stage_in]],
     // simulation never sees it.
     float3 albedo = in.color;
     float greenness = saturate((albedo.g - albedo.r) * 4.5);
+    bool contemporary = u.atmosphere.x > 0.0;
+    // Preserve painted signs, traffic lights and clothes through the seasons.
+    bool foliage = contemporary && in.material == 0.0 && in.plate == 3.0 && greenness > 0.0;
+    if (contemporary && in.material != 8.0 && !foliage) greenness = 0.0;
     float autumn = smoothstep(0.28, 0.58, season);
     float winter = smoothstep(0.62, 0.95, season);
     albedo = mix(albedo, float3(0.55, 0.40, 0.18), greenness * autumn * 0.75);
     albedo = mix(albedo, float3(0.42, 0.44, 0.40), greenness * winter * 0.85);
+
+    if (foliage) {
+        float variation = valueNoise(in.world.xz*155.0);
+        float3 leaves = mix(float3(0.60,0.13,0.025),float3(0.98,0.62,0.08),variation);
+        albedo = mix(albedo,leaves,autumn*(1.0-winter)*0.86);
+    }
 
     // Contact shading: a narrow darkening right where a building meets the
     // ground. It must stay near the base — `in.local` is mesh-local, so a wide
@@ -680,6 +699,19 @@ fragment float4 meshFragment(MeshVaryings in [[stage_in]],
             || (in.material > 22.5 && in.material < 23.5)) {
         // Imported hero asset: the atlas carries colour and surface detail.
         albedo = albedoTexture.sample(albedoSampler, in.uv).rgb;
+        // Glass occupies tile 9 of the 4x4 atlas in build_buildings.py.
+        if (contemporary && in.material == 9.0 && in.plate > 0.0 && abs(n.y) < 0.2
+            && all(int2(floor(in.uv*4.0)) == int2(1,2))) {
+            float2 bay = float2(in.bias*0.5, (in.local-0.60)/3.0);
+            float2 room = floor(bay);
+            float2 edge = abs(fract(bay)-0.5);
+            float2 aa = max(fwidth(bay),float2(0.005));
+            float2 pane = 1.0-smoothstep(float2(0.42)-aa,float2(0.42)+aa,edge);
+            float mask = in.plate > 1.5 ? pane.x*pane.y : 1.0;
+            float occupancy = 1.0-smoothstep(u.atmosphere.z-0.06,u.atmosphere.z+0.06,hash21(room));
+            glowTint = mix(float3(1.0,0.61,0.26),float3(0.69,0.84,1.0),hash21(room+13.0));
+            windowGlow = mask*occupancy*night*0.82;
+        }
         // Only the finished axe on a Bronze workbench uses the metal tile.
         if (in.material > 22.5 && in.uv.x >= 0.75 && in.uv.y >= 0.50 && in.uv.y < 0.75) {
             float patina = dot(albedo, float3(0.30, 0.55, 0.15));
@@ -789,6 +821,22 @@ fragment float4 meshFragment(MeshVaryings in [[stage_in]],
                                                 float2(12.9898, 78.233))) * 43758.5453);
         albedo *= mix(1.0, vary, detailFade * shingleAA);
         albedo *= 1.0 - 0.10 * smoothstep(0.86, 1.0, row) * rowAA * detailFade;
+    }
+
+    if (contemporary && u.atmosphere.y > 0.0 && n.y > 0.35) {
+        // Keep dark wheel tracks and visible markings on cleared asphalt.
+        float cover = 0.0;
+        if (in.material == 8.0 && in.extra > 0.5) cover = 0.80;
+        if (foliage) cover = 0.9;
+        if (in.material == 9.0 && in.plate > 0.0 && in.local > 2.0) cover = 0.72;
+        if (in.material > 10.5 && in.material < 12.5 && in.extra < 7.5) {
+            float track = smoothstep(0.05,0.17,abs(abs(in.uv.x-0.5)-0.25));
+            cover = in.extra > 5.5 ? mix(0.10,0.52,track) : 0.52;
+        }
+        if (cover > 0.0) {
+            float drift = 0.67+0.33*valueNoise(in.world.xz*430.0);
+            albedo = mix(albedo,float3(0.87,0.91,0.97),cover*drift*u.atmosphere.y*smoothstep(0.35,0.85,n.y));
+        }
     }
 
     float  ndl     = max(dot(n, sun), 0.0);
@@ -1001,7 +1049,7 @@ fragment float4 meshFragment(MeshVaryings in [[stage_in]],
         float2 metres = in.world.xz * 1000.0;
         int2 cell = int2(floor(metres / 7.0)) + side / 2;
         float rain = street ? u.twilight.w : 0.0;
-        float3 warmth = float3(1.0, 0.67, 0.32) * night;
+        float3 warmth = (contemporary ? float3(1.0,0.83,0.60) : float3(1.0,0.67,0.32)) * night;
         for (int dz = -1; dz <= 1; ++dz) {
             for (int dx = -1; dx <= 1; ++dx) {
                 int2 c = cell + int2(dx, dz);

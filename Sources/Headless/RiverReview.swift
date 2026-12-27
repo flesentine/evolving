@@ -323,6 +323,9 @@ enum RiverReview {
             if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD11_CHECK"] == "1" {
                 try ModernRailCheck.run(renderer, time: record.animationTime)
             }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_INF20_CHECK"] {
+                try ModernStreetCheck.lights(renderer, empty: check == "empty", information: true)
+            }
             if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD20_CHECK"] {
                 try ModernStreetCheck.lights(renderer, empty: check == "empty")
             }
