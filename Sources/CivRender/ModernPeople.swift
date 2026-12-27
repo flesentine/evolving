@@ -46,7 +46,7 @@ enum ModernPeople {
     }
 
     static func plan(layout: ModernNeighbourhood.Layout, services: [ModernServices],
-                     activities: [TownActivity], seed: UInt64, scene: WorldScene) -> [Route] {
+                     activities: [TownActivity], seed: UInt64, scene: WorldScene, publicWalks: [BronzeLayout.Walk] = []) -> [Route] {
         var routes: [Route] = []
         func add(_ a: P,_ b: P, ramp: ModernServices? = nil, worker: TownActivity? = nil, shopper: Bool = false) {
             guard simd_distance(a,b)*m > 1.3 else { return }
@@ -58,6 +58,12 @@ enum ModernPeople {
             var rng = SplitMix64(seed:seed ^ (UInt64(a.x.bitPattern)<<32) ^ UInt64(a.y.bitPattern))
             let style = worker == nil ? Int(rng.nextFloat()*100)%6 : 6
             routes.append(Route(a:a,b:b,offset:rng.nextFloat(),style:shopper ? 3 : style,worker:worker,shopper:shopper,ramp:ramp))
+        }
+        // Leave room for the stride at the kerb and the doorway.
+        for walk in publicWalks {
+            guard simd_distance(walk.a,walk.b)*m > 2.75 else { continue }
+            let inset = simd_normalize(walk.b-walk.a)*(0.70/m)
+            add(walk.a+inset,walk.b-inset)
         }
         for plot in services where plot.kind != .fire {
             func point(_ z: Float) -> P {
@@ -81,7 +87,7 @@ enum ModernPeople {
         return routes
     }
 
-    static func sample(_ route: Route, time: Float, scene: WorldScene, into parts: inout [InstanceData]) {
+    static func sample(_ route: Route, time: Float, scene: WorldScene, information: Bool = false, into parts: inout [InstanceData]) {
         let pose = route.pose(time), p = pose.position, style = route.style
         let child = style == 5, work = route.worker != nil
         let stature: Float = child ? 1.28 : 1.63+0.03*Float(style)
@@ -89,7 +95,10 @@ enum ModernPeople {
         let y = route.height(p,scene)
         let root = translation(V(p.x,y,p.y))*rotationY(pose.facing)*scaleMatrix(V(repeating:scale/m))
         let cream = V(0.89,0.84,0.69), navy = V(0.09,0.15,0.22), dark = V(0.08,0.065,0.05)
-        let jacket = [V(0.72,0.19,0.12),navy,V(0.09,0.45,0.42),V(0.53,0.37,0.23),
+        let jacket = information
+            ? [V(0.10,0.49,0.63),V(0.20,0.25,0.34),V(0.55,0.22,0.39),V(0.16,0.45,0.35),
+               V(0.72,0.28,0.16),V(0.96,0.59,0.10),V(0.94,0.42,0.06)][style]
+            : [V(0.72,0.19,0.12),navy,V(0.09,0.45,0.42),V(0.53,0.37,0.23),
                       V(0.42,0.18,0.32),V(0.92,0.58,0.08),V(0.89,0.34,0.05)][style]
         let skin = [V(0.88,0.64,0.46),V(0.60,0.36,0.21),V(0.39,0.22,0.13)][style%3]
         let swing = route.pose(time+0.01).stride - pose.stride
@@ -120,14 +129,22 @@ enum ModernPeople {
             let x = side*0.105
             let z = step*0.235
             let foot = root * SIMD4<Float>(x,0,z,1)
-            let ground = (route.height(P(foot.x,foot.z),scene)-y)*m/scale
+            let sole = information ? root * SIMD4<Float>(x,0,z+0.038,1) : foot
+            let ground = (route.height(P(sole.x,sole.z),scene)-y)*m/scale
             // Only the foot travelling forward lifts. Keep the support shoe planted.
             let lift: Float = swing*side > 0 ? 0.072*max(0,1-step*step)*min(1,abs(swing)*24) : 0
             let ankle = V(x,ground+0.095+lift,z)
             let knee = V(x,0.47+0.035*abs(step)+lift*0.65,z*0.5+0.045)
             limb(V(x,0.85,0),knee,0.15,trousers)
             limb(knee,ankle,0.128,trousers)
-            box(V(x,ground+0.05+lift,z+0.038),V(0.15,0.1,0.262),dark)
+            let soleHeight: Float = information ? 0.022 : 0
+            box(V(x,ground+(0.1+soleHeight)/2+lift,z+0.038),V(0.15,0.1-soleHeight,0.262),dark)
+            if information {
+                for dz: Float in [-0.01,0.07] {
+                    box(V(x,ground+0.103+lift,z+dz),V(0.108,0.006,0.021),cream)
+                }
+                box(V(x,ground+0.011+lift,z+0.038),V(0.156,0.022,0.27),cream)
+            }
             let hand = V(side*0.257,work ? 1.02-0.1*pose.reach : 0.84+abs(step)*0.05,work ? 0.35 : -step*0.2)
             let elbow = V(hand.x,1.09,work ? 0.03 : hand.z*0.5-0.04)
             limb(V(hand.x,1.33,0),elbow,0.132,jacket)
@@ -143,6 +160,24 @@ enum ModernPeople {
         } else if style == 3 {
             box(V(0,0.894,0),V(0.426,0.27,0.27),jacket)
             box(V(0,1.376,0),V(0.43,0.094,0.28),navy)
+        }
+        if information {
+            if work {
+                for x: Float in [-0.13,0.13] { box(V(x,1.29,0.13),V(0.05,0.24,0.025),cream) }
+            } else if style == 1 || style == 3 {
+                // Contrast lapels over a pale shirt.
+                box(V(0,1.29,0.135),V(0.125,0.245,0.024),cream)
+                for x: Float in [-0.08,0.08] {
+                    box(V(x,1.31,0.15),V(0.048,0.205,0.03),navy)
+                }
+            } else {
+                // Folded hood, drawcords and a front pouch.
+                box(V(0,1.39,-0.10),V(0.35,0.17,0.21),jacket*0.77)
+                for x: Float in [-0.05,0.05] {
+                    box(V(x,1.32,0.137),V(0.014,0.18,0.018),cream)
+                }
+                box(V(0,0.99,0.14),V(0.29,0.13,0.04),jacket*0.75)
+            }
         }
         if route.carrying(time) {
             let hand = V(0.257,0.84+abs(pose.stride)*0.05,-pose.stride*0.2)

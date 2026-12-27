@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.1567865922008162,
+    0.01827367267272727,
+    -0.21231348899160662
+  ],
+  "fov": 23,
+  "height": 900,
+  "hour": 16,
+  "precipitation": 0,
+  "provenance": "INF-17 street",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    -0.15494739,
+    0.017803672672727273,
+    -0.20551957
+  ],
+  "width": 1440,
+  "year": 8610
+}

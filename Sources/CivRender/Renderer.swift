@@ -421,6 +421,9 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var cycleLoop: ModernLeisure.Circuit?
     private lazy var leisureBatch = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 512)
     func submittedLeisure() -> [InstanceData] { readInstances(leisureBatch) }
+    private(set) var informationWalkers: [ModernPeople.Route] = []
+    private lazy var informationWalkerBatch = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 2048)
+    func submittedInformationWalkers() -> [InstanceData] { readInstances(informationWalkerBatch) }
     private(set) var modernWalkers: [ModernPeople.Route] = []
     private lazy var modernWalkerBatch = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 2048)
     func submittedModernWalkers() -> [InstanceData] { readInstances(modernWalkerBatch) }
@@ -1933,6 +1936,10 @@ final class Renderer: NSObject, MTKViewDelegate {
             ? classicalHomeClearance : FieldSurface.Mask()
         townActivities = TownActivity.choose(geometry.activityCandidates, geometry: geometry, scene: scene,
                                              reserved: townActivityClearance)
+        informationWalkers = simulation.era == .information && informationReference == nil
+            ? ModernPeople.plan(layout: modernLayout, services: [], activities: townActivities,
+                                seed: simulation.seed, scene: scene,
+                                publicWalks: facilities.map(\.walk) + modernLayout.gardens.map(\.walk)) : []
         modernWalkers = simulation.era == .modern
             ? ModernPeople.plan(layout: modernLayout, services: services, activities: townActivities,
                                 seed: simulation.seed, scene: scene) : []
@@ -3161,7 +3168,18 @@ final class Renderer: NSObject, MTKViewDelegate {
             leisureBatch.update([],device:context.device)
             modernWalkerBatch.update([], device: context.device)
         }
-        for (si, settlement) in livingSettlements.enumerated() where currentEra != .neolithic && currentEra != .modern {
+        let contemporary = currentEra == .information && informationReference == nil
+        if contemporary {
+            var figures = [InstanceData]()
+            figures.reserveCapacity(informationWalkers.count * 36)
+            for route in informationWalkers {
+                ModernPeople.sample(route, time: time, scene: scene, information: true, into: &figures)
+            }
+            informationWalkerBatch.update(figures, device: context.device)
+        } else if informationWalkerBatch.count > 0 {
+            informationWalkerBatch.update([], device: context.device)
+        }
+        for (si, settlement) in livingSettlements.enumerated() where currentEra != .neolithic && currentEra != .modern && !contemporary {
             let fallbackRadius = CityBuilder.cityRadius(settlement.population)
             let grid = si < streetGrids.count
                 ? streetGrids[si]
@@ -3293,7 +3311,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 }
             }
         }
-        for activity in townActivities where currentEra != .modern {
+        for activity in townActivities where currentEra != .modern && !contemporary {
             let pose = activity.sample(time: time)
             let p = pose.position
             guard neolithicReferenceStage?.containsStagedYard(p) != true else { continue }
@@ -4499,6 +4517,10 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setVertexBuffer(leisureBatch.buffer, offset: 0, index: 2)
             draw(leisureBatch.mesh, with: encoder, instances: leisureBatch.count)
         }
+        if informationWalkerBatch.count > 0 {
+            encoder.setVertexBuffer(informationWalkerBatch.buffer, offset: 0, index: 2)
+            draw(informationWalkerBatch.mesh, with: encoder, instances: informationWalkerBatch.count)
+        }
         if modernWalkerBatch.count > 0 {
             encoder.setVertexBuffer(modernWalkerBatch.buffer, offset: 0, index: 2)
             draw(modernWalkerBatch.mesh, with: encoder, instances: modernWalkerBatch.count)
@@ -5099,6 +5121,10 @@ final class Renderer: NSObject, MTKViewDelegate {
         if leisureBatch.count > 0 {
             encoder.setVertexBuffer(leisureBatch.buffer, offset: 0, index: 2)
             draw(leisureBatch.mesh, with: encoder, instances: leisureBatch.count)
+        }
+        if informationWalkerBatch.count > 0 {
+            encoder.setVertexBuffer(informationWalkerBatch.buffer, offset: 0, index: 2)
+            draw(informationWalkerBatch.mesh, with: encoder, instances: informationWalkerBatch.count)
         }
         if modernWalkerBatch.count > 0 {
             encoder.setVertexBuffer(modernWalkerBatch.buffer, offset: 0, index: 2)
