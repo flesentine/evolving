@@ -17,19 +17,44 @@ struct LandmarkPad {
         // Stable bearings and town order, independent of the population ranking.
         // Reserve beyond the maximum late-era town envelope, not today's
         // built edge. A growing block must not displace the tower on replay.
+        let towerRadii: [Float] = [105,125,145,165]
+        let observatory = era == .information
+        let radii = observatory ? Array(stride(from: Float(90), through: 245, by: 5)) : towerRadii
         let setback = CityBuilder.plannedRadius(100_000, era: era) + 22/m
+        // Reserve the possible water-tower pads without reconstructing five
+        // earlier eras. Stagger observatory bearings to fit between them.
+        var legacyPads = FieldSurface.Mask()
+        if observatory {
+            for town in towns {
+                for i in 0..<24 {
+                    let angle = Float(i) * .pi / 12
+                    for radius in towerRadii {
+                        let p = P(town.x,town.z) + P(cos(angle),sin(angle)) * (radius/m)
+                        // A slope outside the tower's own elevation range
+                        // cannot contain a tower. Reject it before reserving.
+                        let edge: Float = 6/m
+                        let h = site.ground(p)
+                        guard h*m > 1, abs(site.ground(p+P(edge,edge))-h)*m < 0.95,
+                              abs(site.ground(p-P(edge,edge))-h)*m < 0.95 else { continue }
+                        legacyPads.insertFootprint(ModernStreet.rectangle(p,along:P(1,0),length:14,width:14))
+                    }
+                }
+            }
+        }
         for town in towns.sorted(by: { $0.id < $1.id }) {
             // Prefer high ground for gravity supply on eligible pads. Preserve
             // radius and bearing order on ties rather than ranking by city size.
             var best: Self?
             var bestLow = -Float.infinity // sampled ground elevation in world units
-            for radius: Float in [105,125,145,165] {
-                for i in 0..<24 {
-                    let angle = Float(i) * .pi / 12
+            for radius in radii {
+                let bearings = observatory ? 72 : 24
+                for i in 0..<bearings {
+                    let angle = (Float(i) + (observatory ? 0.5 : 0)) * .pi / Float(bearings/2)
                     let p = P(town.x,town.z) + P(cos(angle),sin(angle)) * (radius/m)
                     guard towns.allSatisfy({ simd_distance(P($0.x,$0.z),p) >= setback }) else { continue }
                     let area = ModernStreet.rectangle(p,along:P(1,0),length:14,width:14)
-                    guard site.clear(area,margin:1/m) else { continue }
+                    guard !observatory || !legacyPads.intersectsFootprint(area),
+                          site.clear(area,margin:1/m) else { continue }
                     var low = site.ground(p), high = low
                     for x in -6...6 {
                         for z in -6...6 {
@@ -39,9 +64,6 @@ struct LandmarkPad {
                         }
                     }
                     guard low*m > 1, (high-low)*m < 0.95 else { continue }
-                    if era == .information, let airport,
-                       RiverPlacement.rectanglesOverlap(area,airport.outline) ||
-                       RiverPlacement.rectanglesOverlap(area,airport.apron) { continue }
                     if let airport, (0...600).contains(where: { j in
                         let a = airport.flight(time:ModernAirport.period*Float(j)/600).columns.3
                         return a.y < high+38/m && simd_distance(P(a.x,a.z),p)*m < 22

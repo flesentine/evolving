@@ -54,6 +54,20 @@ enum ModernTransitionCheck {
                   !FieldSurface.Mask(mesh:scene.fieldMesh).intersectsFootprint(tower.outline) else {
                 throw SnapshotError.write(ticket+" missing, changed or obstructed landmark at "+label)
             }
+            if information {
+                var reserved = [renderer.waterTower?.outline, renderer.relay?.outline,
+                                renderer.energy?.outline, renderer.airport?.outline,
+                                renderer.airport?.apron].compactMap { $0 }
+                reserved += renderer.facilities.map(\.plot)
+                let trees = renderer.renderedTreeOrigins()
+                let half: Float = 7.55/m // pad plus trunk half-width, metres
+                guard !(trees.conifers + trees.broadleaves).contains(where: {
+                          abs($0.x-p.x) <= half && abs($0.z-p.y) <= half
+                      }), !reserved.contains(where: { RiverPlacement.rectanglesOverlap($0, tower.outline) }),
+                      !FieldSurface.Mask(mesh: scene.railMesh).intersectsFootprint(tower.outline) else {
+                    throw SnapshotError.write("INF-22 observatory overlaps infrastructure at " + label)
+                }
+            }
             for i in 0..<48 {
                 let angle = Float(i)*Float.pi/24
                 let h = scene.renderedTerrainHeight(at:p+SIMD2(cos(angle),sin(angle))*(6.3/m))

@@ -36,12 +36,12 @@ enum InformationVehicle: String, CaseIterable {
                 for t in stride(from: Float(4), through: length - 4, by: 2) {
                     let edge = a + along * (t / m) + out * (line.width / 2)
                     let p = edge + out * (1.39 / m)
-                    guard !layout.bays.contains(where: { simd_distance($0.centre, p) < 24 / m }),
-                          streets.coversFootprint(ModernStreet.rectangle(edge - out * (0.15 / m), along: along,
-                                                                      length: 6.3, width: 0.22)) else { continue }
+                    guard !layout.bays.contains(where: { simd_distance($0.centre, p) < 24 / m }) else { continue }
                     let lot = ModernNeighbourhood.strip(edge + out * (0.01 / m), edge + out * (2.8 / m),
                         side: along, width: 6.4, colour: SIMD3(0.23, 0.24, 0.25), material: .asphalt)
                     guard !streets.intersectsFootprint(lot.outline), site.clear(lot.outline, margin: 0.4 / m) else { continue }
+                    guard streets.coversFootprint(ModernStreet.rectangle(edge - out * (0.15 / m), along: along,
+                                                                      length: 6.3, width: 0.22)) else { continue }
                     var patches = [FieldSurface.GroundPatch]()
                     for end: Float in [-3.12, 3.12] {
                         let start = edge + along * (end / m)

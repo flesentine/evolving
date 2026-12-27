@@ -832,11 +832,14 @@ final class Renderer: NSObject, MTKViewDelegate {
             prepareInheritance(for: boundary)
             buildScene(boundary, refreshRoads: true, recordingBoundary: true)
         }
-        if era == .future, observatoryBoundary?.seed != simulation.seed {
+        if (era == .future || era == .information), observatoryBoundary?.seed != simulation.seed {
+            // A shared survey fixes one site across years and scrub directions.
+            // It reserves boundary road corridors without submitting an extra
+            // scene or rebuilding the chain of earlier inherited landmarks.
             var boundary = Simulation(seed: simulation.seed, terrain: simulation.terrain)
             boundary.advance(to: LandmarkPad.observatoryYear)
-            prepareInheritance(for: boundary)
-            buildScene(boundary, refreshRoads: true, recordingBoundary: true)
+            let pad = LandmarkPad.surveyObservatory(boundary, scene: scene)
+            observatoryBoundary = (simulation.seed, pad)
         }
         if era == .information, towerBoundary?.seed != simulation.seed {
             var boundary = Simulation(seed: simulation.seed, terrain: simulation.terrain)
@@ -1089,16 +1092,26 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         // An inherited foundation predates new crop parcels. Keep the pad
         // only if roads, buildings and the rendered landscape still allow it.
-        if simulation.era == .future, let pad = observatoryBoundary?.pad {
-            let trees = renderedTreeOrigins()
-            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
-                treeOrigins: trees.conifers + trees.broadleaves)
+        if simulation.era == .future || (simulation.era == .information && !showCorner) {
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads, treeOrigins: [])
             reserveRoadFurniture(in: &site)
             site.solid.insert(scene.activityStreets)
             site.solid.insert(classicalHomeClearance)
             site.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
             ClassicalPaving.reserve(geometry, in: &site)
-            if pad.eligible(livingSettlements, site: site) { observatory = pad }
+            if let pad = observatoryBoundary?.pad, pad.eligible(livingSettlements, site: site) {
+                observatory = pad
+                classicalHomeClearance.insertFootprint(pad.outline)
+                // Later growth must not put a trunk through the foundation.
+                let half = (7 + Float(0.55)) / RiverChannel.metresPerUnit // pad and trunk half-widths in metres
+                for batch in [treeBatch, broadleafBatch] {
+                    let kept = readInstances(batch).filter {
+                        let p = $0.model.columns.3
+                        return abs(p.x-pad.centre.x) > half || abs(p.z-pad.centre.y) > half
+                    }
+                    if kept.count != batch.count { batch.update(kept, device: context.device) }
+                }
+            }
         }
         do {
             try scene.rebuildFields(geometry.fields, recordFootprint: simulation.era == .neolithic,
@@ -1632,6 +1645,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             site.solid.insert(civicPaving.mask)
             site.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
             site.solid.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
+            if let observatory { site.solid.insertFootprint(observatory.outline) }
             let referenceSite = showCorner ? site : nil
             ClassicalPaving.reserve(geometry, in: &site)
             if tower.eligible(livingSettlements, site: site) {
@@ -1717,6 +1731,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
             site.solid.insert(FieldSurface.Mask(mesh: scene.streetMesh))
             var towers = FieldSurface.Mask()
+            if let observatory { towers.insertFootprint(observatory.outline) }
             for form in ModernFrontage.towers {
                 for building in geometry.buildings[form.path] ?? [] {
                     towers.insertFootprint(RiverPlacement.transformed(RiverPlacement.authoredBounds(form.path), by: building.model))
@@ -1757,25 +1772,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             lampBatch.update(informationLamps.flatMap(\.parts),device:context.device)
             informationLampGrid = makeLampGrid(informationLamps)
         }
-        if simulation.era == .information && !showCorner {
-            let trees = renderedTreeOrigins()
-            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
-                treeOrigins: trees.conifers + trees.broadleaves)
-            reserveRoadFurniture(in: &site)
-            site.solid.insert(scene.activityStreets)
-            site.solid.insert(classicalHomeClearance)
-            site.solid.insert(civicPaving.mask)
-            site.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
-            site.solid.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
-            ClassicalPaving.reserve(geometry, in: &site)
-            observatory = LandmarkPad.plan(livingSettlements, site: site, airport: airport, era: .information)
-            if simulation.year == LandmarkPad.observatoryYear {
-                observatoryBoundary = (simulation.seed, observatory)
-                if recordingBoundary { return }
-            }
-        }
         if let observatory {
-            classicalHomeClearance.insertFootprint(observatory.outline)
             let (panels,drums) = observatory.observatoryParts()
             domePanels.update(panels,device:context.device)
             domeDrums?.update(drums,device:context.device)

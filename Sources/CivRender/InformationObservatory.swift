@@ -1,6 +1,28 @@
 import simd
 
 extension LandmarkPad {
+    /// Survey the source woodland once. Population changes can shift
+    /// later tree instances, so a retained pad also reserves its own clearing.
+    static func surveyObservatory(_ boundary: Simulation, scene: WorldScene) -> Self? {
+        let terrain = scene.terrain
+        let trees = CityBuilder.trees(terrain: terrain, settlements: boundary.settlements,
+                                      seed: boundary.seed, riverField: scene.riverField)
+        let origins = (trees.conifers + trees.broadleaves).map { $0.model.columns.3 }
+        var site = BronzeLayout.Site.rendered(in: scene, roads: FieldSurface.Mask(), treeOrigins: origins)
+        // Allow for the Near Future railway (4.5 m offset, 1.8 m half-width)
+        // and roadside furniture on both sides, including corners.
+        let corridor: Float = 14 // metres
+        for road in RoadBuilder.segments(for: boundary, terrain: terrain) {
+            for (a,b) in zip(road.points,road.points.dropFirst()) {
+                let length = simd_distance(a,b)
+                guard length > 0 else { continue }
+                site.solid.insertFootprint(ModernStreet.rectangle((a+b)/2, along:(b-a)/length,
+                    length:length*m + corridor, width:corridor))
+            }
+        }
+        return plan(boundary.settlements.filter { $0.isAlive }, site:site, airport:nil, era:.information)
+    }
+
     /// Split aluminium dome on a blue drum. Local lengths are metres.
     func observatoryParts() -> ([InstanceData],[InstanceData]) {
         let base = translation(V(centre.x,level,centre.y))*scaleMatrix(V(repeating:1/Self.m))
