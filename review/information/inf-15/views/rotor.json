@@ -1,0 +1,24 @@
+{
+  "animationTime": 0,
+  "eye": [
+    0.038534743,
+    0.045667082,
+    -0.09988049
+  ],
+  "fov": 50,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "INF-15 rotor",
+  "schemaVersion": 1,
+  "season": 0.22,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    0.044534743,
+    0.045667082,
+    -0.11818049
+  ],
+  "width": 1440,
+  "year": 8610
+}

@@ -209,6 +209,7 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var services: [ModernServices] = []
     private(set) var powerLine: ModernPower?
     private(set) var factory: ModernFactory?
+    private(set) var energy: InformationEnergy?
     private(set) var relay: InformationTelecom?
     private(set) var airport: ModernAirport?
     private(set) var modernPort: ModernPort?
@@ -968,7 +969,8 @@ final class Renderer: NSObject, MTKViewDelegate {
         industrialRenaissanceLandmark = nil
         industrialInheritanceRejections = [:]
         runwayShoulders = nil
-        if powerLine != nil { powerBatch.update([], device: context.device) }
+        if powerLine != nil || energy != nil { powerBatch.update([], device: context.device) }
+        energy = nil
         powerLine = nil
         cycleLoop = nil
         modernFarm = nil
@@ -1687,6 +1689,9 @@ final class Renderer: NSObject, MTKViewDelegate {
                 let reserved = (modernRail?.boxes.count ?? 0) + (waterfront?.boxes.count ?? 0)
                 geometry.boxes.insert(contentsOf: station.boxes, at: geometry.boxes.count - reserved)
             }
+            if let relay { site.solid.insertFootprint(relay.outline) }
+            energy = InformationEnergy.plan(livingSettlements, site:site, airport:airport)
+            if let energy { classicalHomeClearance.insertFootprint(energy.outline) }
         }
         neighbourhoodTrees.update(modernLayout.trees, device: context.device)
         do { try scene.rebuildClassicalPaving(civicPaving) }
@@ -2978,6 +2983,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             coasterBatch?.update([], device: context.device)
             portBatch.update([], device: context.device)
         }
+        if let energy { powerBatch.update(energy.instances(time), device:context.device) }
         if let airport {
             let parts = era == .information ? airport.informationInstances(time: time) : airport.instances(time: time)
             airBatch.update(parts, device: context.device)
@@ -3400,6 +3406,8 @@ final class Renderer: NSObject, MTKViewDelegate {
                     if let loop = cycleLoop, RiverPlacement.rectanglesOverlap(
                         RiverPlacement.transformed(ModernAirport.animalBounds,by:model),loop.outline) { continue }
                     if services.contains(where: { $0.excludes(model) }) { continue }
+                    if let energy, RiverPlacement.rectanglesOverlap(energy.outline,
+                        RiverPlacement.transformed(ModernAirport.animalBounds, by: model)) { continue }
                     if let relay, RiverPlacement.rectanglesOverlap(relay.outline,
                         RiverPlacement.transformed(ModernAirport.animalBounds, by: model)) { continue }
                     if powerLine?.excludes(model) == true || factory?.excludes(model) == true || airport?.excludes(model) == true { continue }
@@ -4489,7 +4497,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 draw(batch.mesh, with: encoder, instances: batch.count)
             }
         }
-        if powerLine != nil && powerBatch.count > 0 {
+        if (powerLine != nil || energy != nil) && powerBatch.count > 0 {
             encoder.setVertexBuffer(powerBatch.buffer, offset: 0, index: 2)
             draw(powerBatch.mesh, with: encoder, instances: powerBatch.count)
         }
@@ -5090,7 +5098,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 draw(batch.mesh, with: encoder, instances: batch.count)
             }
         }
-        if powerLine != nil && powerBatch.count > 0 {
+        if (powerLine != nil || energy != nil) && powerBatch.count > 0 {
             encoder.setVertexBuffer(powerBatch.buffer, offset: 0, index: 2)
             draw(powerBatch.mesh, with: encoder, instances: powerBatch.count)
         }
