@@ -1,22 +1,23 @@
 import simd
 
-/// Municipal water storage. All local coordinates and sizes are in metres.
-struct ModernTower {
+/// Shared high-ground pad for the water tower and observatory. All local coordinates and sizes are in metres.
+struct LandmarkPad {
     typealias P = SIMD2<Float>
     typealias V = SIMD3<Float>
     static let m = RiverChannel.metresPerUnit
-    static let boundary: Float = 8599
+    static let towerYear: Float = 8599
+    static let observatoryYear: Float = 9999
     let town: Int32
     let centre: P
     let level: Float
     let depth: Float
     let outline: [P]
 
-    static func plan(_ towns: [Settlement], site: BronzeLayout.Site, airport: ModernAirport?) -> Self? {
+    static func plan(_ towns: [Settlement], site: BronzeLayout.Site, airport: ModernAirport?, era: Era) -> Self? {
         // Stable bearings and town order, independent of the population ranking.
         // Reserve beyond the maximum late-era town envelope, not today's
         // built edge. A growing block must not displace the tower on replay.
-        let setback = CityBuilder.plannedRadius(100_000, era: .modern) + 22/m
+        let setback = CityBuilder.plannedRadius(100_000, era: era) + 22/m
         for town in towns.sorted(by: { $0.id < $1.id }) {
             // Prefer high ground for gravity supply on eligible pads. Preserve
             // radius and bearing order on ties rather than ranking by city size.
@@ -38,6 +39,9 @@ struct ModernTower {
                         }
                     }
                     guard low*m > 1, (high-low)*m < 0.95 else { continue }
+                    if era == .information, let airport,
+                       RiverPlacement.rectanglesOverlap(area,airport.outline) ||
+                       RiverPlacement.rectanglesOverlap(area,airport.apron) { continue }
                     if let airport, (0...600).contains(where: { j in
                         let a = airport.flight(time:ModernAirport.period*Float(j)/600).columns.3
                         return a.y < high+38/m && simd_distance(P(a.x,a.z),p)*m < 22
@@ -58,7 +62,7 @@ struct ModernTower {
         towns.contains { $0.id == town && $0.isAlive } && site.clear(outline,margin:1/Self.m)
     }
 
-    func parts() -> ([InstanceData],[InstanceData]) {
+    func towerParts() -> ([InstanceData],[InstanceData]) {
         let root = translation(V(centre.x,level,centre.y))*scaleMatrix(V(repeating:1/Self.m))
         var frame = ModernLeisure.Figure(root:root)
         var cylinders: [InstanceData] = []

@@ -230,8 +230,17 @@ final class Renderer: NSObject, MTKViewDelegate {
     private(set) var informationReference: InformationReference?
     private(set) var modernReferenceStage: MedievalReference.Stage?
     private(set) var modernIndustrial: IndustrialInheritance.Retained?
-    private var towerBoundary: (seed: UInt64, tower: ModernTower?)?
-    private(set) var waterTower: ModernTower?
+    private var observatoryBoundary: (seed: UInt64, pad: LandmarkPad?)?
+    private(set) var observatory: LandmarkPad?
+    private lazy var domePanels = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 240)
+    private lazy var domeDrums: InstanceBatch? = towerTank.map {
+        InstanceBatch(mesh: $0.mesh, device: context.device, capacity: 16)
+    }
+    func submittedObservatory() -> [InstanceData] {
+        readInstances(domePanels) + (domeDrums.map(readInstances) ?? [])
+    }
+    private var towerBoundary: (seed: UInt64, tower: LandmarkPad?)?
+    private(set) var waterTower: LandmarkPad?
     private lazy var towerFrame = InstanceBatch(mesh: scene.cubeMesh, device: context.device, capacity: 100)
     private lazy var towerTank: InstanceBatch? = {
         guard let mesh = factoryWheels?.mesh else { return nil }
@@ -823,9 +832,15 @@ final class Renderer: NSObject, MTKViewDelegate {
             prepareInheritance(for: boundary)
             buildScene(boundary, refreshRoads: true, recordingBoundary: true)
         }
+        if era == .future, observatoryBoundary?.seed != simulation.seed {
+            var boundary = Simulation(seed: simulation.seed, terrain: simulation.terrain)
+            boundary.advance(to: LandmarkPad.observatoryYear)
+            prepareInheritance(for: boundary)
+            buildScene(boundary, refreshRoads: true, recordingBoundary: true)
+        }
         if era == .information, towerBoundary?.seed != simulation.seed {
             var boundary = Simulation(seed: simulation.seed, terrain: simulation.terrain)
-            boundary.advance(to: ModernTower.boundary)
+            boundary.advance(to: LandmarkPad.towerYear)
             prepareInheritance(for: boundary)
             buildScene(boundary, refreshRoads: true, recordingBoundary: true)
         }
@@ -989,6 +1004,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         cycleLoop = nil
         modernFarm = nil
         waterTower = nil
+        observatory = nil
         harvestMesh = nil
         if !services.isEmpty {
             serviceBatch.update([], device: context.device)
@@ -1071,8 +1087,22 @@ final class Renderer: NSObject, MTKViewDelegate {
         bronzeWalks = geometry.bronzeLayout.walks.mapValues { routes in
             routes.filter { $0.samples().allSatisfy(groundPaths.covers) }
         }
+        // An inherited foundation predates new crop parcels. Keep the pad
+        // only if roads, buildings and the rendered landscape still allow it.
+        if simulation.era == .future, let pad = observatoryBoundary?.pad {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                treeOrigins: trees.conifers + trees.broadleaves)
+            reserveRoadFurniture(in: &site)
+            site.solid.insert(scene.activityStreets)
+            site.solid.insert(classicalHomeClearance)
+            site.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
+            ClassicalPaving.reserve(geometry, in: &site)
+            if pad.eligible(livingSettlements, site: site) { observatory = pad }
+        }
         do {
-            try scene.rebuildFields(geometry.fields, recordFootprint: simulation.era == .neolithic)
+            try scene.rebuildFields(geometry.fields, recordFootprint: simulation.era == .neolithic,
+                                    reservedPad: observatory?.outline)
         } catch {
             NSLog("Evolving: field mesh failed — \(error)")
         }
@@ -1548,7 +1578,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             // Reserve permanent infrastructure before secondary uses such as
             // power corridors, recreation and harvest plots can occupy it.
             site.solid.insert(civicPaving.mask)
-            waterTower = ModernTower.plan(livingSettlements,site:site,airport:airport)
+            waterTower = LandmarkPad.plan(livingSettlements,site:site,airport:airport,era:.modern)
             if let waterTower { site.solid.insertFootprint(waterTower.outline) }
             factory = ModernFactory.plan(scene: scene, site: site, airport: airport)
             if let factory {
@@ -1583,7 +1613,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 classicalHomeClearance.insertFootprint(farm.outline)
                 site.solid.insertFootprint(farm.outline)
             }
-            if simulation.year == ModernTower.boundary {
+            if simulation.year == LandmarkPad.towerYear {
                 towerBoundary = (simulation.seed, waterTower)
                 if recordingBoundary { return }
             }
@@ -1619,7 +1649,7 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         if let waterTower {
             classicalHomeClearance.insertFootprint(waterTower.outline)
-            let (frame,tank) = waterTower.parts()
+            let (frame,tank) = waterTower.towerParts()
             towerFrame.update(frame,device:context.device)
             towerTank?.update(tank,device:context.device)
         } else if towerFrame.count > 0 {
@@ -1726,6 +1756,32 @@ final class Renderer: NSObject, MTKViewDelegate {
                 site:&site, clearance:&classicalHomeClearance)
             lampBatch.update(informationLamps.flatMap(\.parts),device:context.device)
             informationLampGrid = makeLampGrid(informationLamps)
+        }
+        if simulation.era == .information && !showCorner {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                treeOrigins: trees.conifers + trees.broadleaves)
+            reserveRoadFurniture(in: &site)
+            site.solid.insert(scene.activityStreets)
+            site.solid.insert(classicalHomeClearance)
+            site.solid.insert(civicPaving.mask)
+            site.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
+            site.solid.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
+            ClassicalPaving.reserve(geometry, in: &site)
+            observatory = LandmarkPad.plan(livingSettlements, site: site, airport: airport, era: .information)
+            if simulation.year == LandmarkPad.observatoryYear {
+                observatoryBoundary = (simulation.seed, observatory)
+                if recordingBoundary { return }
+            }
+        }
+        if let observatory {
+            classicalHomeClearance.insertFootprint(observatory.outline)
+            let (panels,drums) = observatory.observatoryParts()
+            domePanels.update(panels,device:context.device)
+            domeDrums?.update(drums,device:context.device)
+        } else if domePanels.count > 0 {
+            domePanels.update([],device:context.device)
+            domeDrums?.update([],device:context.device)
         }
         neighbourhoodTrees.update(modernLayout.trees, device: context.device)
         do { try scene.rebuildClassicalPaving(civicPaving) }
@@ -1951,7 +2007,7 @@ final class Renderer: NSObject, MTKViewDelegate {
                 nearbyBuildings.insert(entry.path)
             }
         }
-        let townActivityClearance = simulation.era == .renaissance || industrialRenaissanceLandmark != nil || !industrialPeople.isEmpty || industrialCart != nil || industrialStation != nil || simulation.era == .modern || waterTower != nil
+        let townActivityClearance = simulation.era == .renaissance || industrialRenaissanceLandmark != nil || !industrialPeople.isEmpty || industrialCart != nil || industrialStation != nil || simulation.era == .modern || waterTower != nil || observatory != nil
             ? classicalHomeClearance : FieldSurface.Mask()
         townActivities = TownActivity.choose(geometry.activityCandidates, geometry: geometry, scene: scene,
                                              reserved: townActivityClearance)
@@ -3458,6 +3514,8 @@ final class Renderer: NSObject, MTKViewDelegate {
                     let model = translation(SIMD3(x, ground, z))
                         * rotationY(angle + .pi / 2)
                         * scaleMatrix(SIMD3(scale, scale, scale))
+                    if let observatory, RiverPlacement.rectanglesOverlap(observatory.outline,
+                        RiverPlacement.transformed(ModernAirport.animalBounds, by:model)) { continue }
                     if let tower = waterTower, RiverPlacement.rectanglesOverlap(
                         RiverPlacement.transformed(ModernAirport.animalBounds,by:model),tower.outline) { continue }
                     if let farm = modernFarm, RiverPlacement.rectanglesOverlap(
@@ -4534,6 +4592,12 @@ final class Renderer: NSObject, MTKViewDelegate {
             encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
             draw(batch.mesh, with: encoder, instances: batch.count)
         }
+        if domePanels.count > 0, let drums = domeDrums {
+            for batch in [domePanels,drums] {
+                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                draw(batch.mesh, with: encoder, instances: batch.count)
+            }
+        }
         if towerFrame.count > 0, let tank = towerTank {
             for batch in [towerFrame,tank] {
                 encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
@@ -5146,6 +5210,12 @@ final class Renderer: NSObject, MTKViewDelegate {
         if Era.at(reviewYear) == .modern && busFurniture.count > 0 {
             encoder.setVertexBuffer(busFurniture.buffer, offset: 0, index: 2)
             draw(busFurniture.mesh, with: encoder, instances: busFurniture.count)
+        }
+        if domePanels.count > 0, let drums = domeDrums {
+            for batch in [domePanels,drums] {
+                encoder.setVertexBuffer(batch.buffer, offset: 0, index: 2)
+                draw(batch.mesh, with: encoder, instances: batch.count)
+            }
         }
         if towerFrame.count > 0, let tank = towerTank {
             for batch in [towerFrame,tank] {

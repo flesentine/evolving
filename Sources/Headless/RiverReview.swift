@@ -104,7 +104,7 @@ enum RiverReview {
             var submitted = CityBuilder.Geometry()
             _ = renderer.readSubmittedStaticInstances(into: &submitted)
             let scene = renderer.scene
-            let (frame, tank) = tower.parts()
+            let (frame, tank) = tower.towerParts()
             let expectedTower = frame + tank
             let actualTower = renderer.submittedTower()
             let shop = Array(submitted.boxes.suffix(corner.parts.count))

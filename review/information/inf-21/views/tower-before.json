@@ -1,0 +1,24 @@
+{
+  "animationTime" : 4,
+  "eye" : [
+    0.19350973,
+    0.04758267,
+    -0.010968
+  ],
+  "fov" : 52,
+  "height" : 900,
+  "hour" : 14,
+  "precipitation" : 0,
+  "provenance" : "MOD-21 Harimfell late",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 7,
+  "snow" : false,
+  "target" : [
+    0.1810864,
+    0.033582672,
+    -0.05733244
+  ],
+  "width" : 1440,
+  "year" : 8590
+}

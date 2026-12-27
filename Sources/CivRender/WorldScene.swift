@@ -1057,15 +1057,18 @@ final class WorldScene {
                           try Mesh(device: device, vertices: submittedGround.vertices, indices: submittedGround.indices))
     }
 
-    func rebuildFields(_ plots: [InstanceData], recordFootprint: Bool = false) throws {
+    func rebuildFields(_ plots: [InstanceData], recordFootprint: Bool = false,
+                       reservedPad: [SIMD2<Float>]? = nil) throws {
         // A previous field mesh might cross a road rebuilt this frame.
         fieldMesh = nil
         activityFields = FieldSurface.Mask()
         guard !plots.isEmpty else { return }
         let roads = roadFieldMask ?? FieldSurface.Mask(mesh: roadMesh)
         roadFieldMask = roads
+        var exclusion = activityStreets
+        if let reservedPad { exclusion.insertFootprint(reservedPad) }
         let fields = FieldSurface.build(plots, scene: self, roads: roads,
-                                        streets: activityStreets)
+                                        streets: exclusion)
         fieldMesh = fields.indices.isEmpty ? nil : try Mesh(device: device, vertices: fields.vertices,
                                                            indices: fields.indices)
         if recordFootprint { activityFields = FieldSurface.Mask(mesh: fieldMesh) }
