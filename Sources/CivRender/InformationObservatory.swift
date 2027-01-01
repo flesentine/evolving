@@ -20,7 +20,7 @@ extension LandmarkPad {
                     length:length*m + corridor, width:corridor))
             }
         }
-        return plan(boundary.settlements.filter { $0.isAlive }, site:site, airport:nil, era:.information)
+        return plan(boundary.settlements.filter { $0.isAlive }, site:site, era:.information)
     }
 
     /// Split aluminium dome on a blue drum. Local lengths are metres.

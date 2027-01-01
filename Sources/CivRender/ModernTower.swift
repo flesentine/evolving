@@ -13,7 +13,7 @@ struct LandmarkPad {
     let depth: Float
     let outline: [P]
 
-    static func plan(_ towns: [Settlement], site: BronzeLayout.Site, airport: ModernAirport?, era: Era) -> Self? {
+    static func plan(_ towns: [Settlement], site: BronzeLayout.Site, era: Era) -> Self? {
         // Stable bearings and town order, independent of the population ranking.
         // Reserve beyond the maximum late-era town envelope, not today's
         // built edge. A growing block must not displace the tower on replay.
@@ -64,10 +64,6 @@ struct LandmarkPad {
                         }
                     }
                     guard low*m > 1, (high-low)*m < 0.95 else { continue }
-                    if let airport, (0...600).contains(where: { j in
-                        let a = airport.flight(time:ModernAirport.period*Float(j)/600).columns.3
-                        return a.y < high+38/m && simd_distance(P(a.x,a.z),p)*m < 22
-                    }) { continue }
                     let depth = (high-low)*m+0.40
                     if low > bestLow {
                         bestLow = low

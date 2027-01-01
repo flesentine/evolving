@@ -843,8 +843,9 @@ final class Renderer: NSObject, MTKViewDelegate {
         }
         if era == .information, towerBoundary?.seed != simulation.seed {
             var boundary = Simulation(seed: simulation.seed, terrain: simulation.terrain)
+            // The tower now precedes the Industrial carry-over. Rebuild
+            // the source streets and fields only, without a nested replay.
             boundary.advance(to: LandmarkPad.towerYear)
-            prepareInheritance(for: boundary)
             buildScene(boundary, refreshRoads: true, recordingBoundary: true)
         }
         if era == .modern, industrialBoundary?.seed != simulation.seed {
@@ -1487,6 +1488,23 @@ final class Renderer: NSObject, MTKViewDelegate {
         modernLayout = ModernNeighbourhood.Layout()
         modernReferenceStage = nil
         modernIndustrial = nil
+        // Water supply gets a permanent reservation before infill and
+        // transport. Direct entry and timeline replay use the same inputs.
+        if simulation.era == .modern {
+            let trees = renderedTreeOrigins()
+            var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
+                treeOrigins: trees.conifers + trees.broadleaves)
+            reserveRoadFurniture(in: &site)
+            ClassicalPaving.reserve(geometry, in: &site)
+            site.solid.insert(scene.activityStreets)
+            site.solid.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
+            waterTower = LandmarkPad.plan(livingSettlements, site: site, era: .modern)
+            if simulation.year == LandmarkPad.towerYear {
+                towerBoundary = (simulation.seed, waterTower)
+                if recordingBoundary { return }
+            }
+            if let waterTower { classicalHomeClearance.insertFootprint(waterTower.outline) }
+        }
         if simulation.era == .modern, let boundary = industrialBoundary {
             let trees = renderedTreeOrigins()
             var site = BronzeLayout.Site.rendered(in: scene, roads: scene.activityRoads,
@@ -1495,6 +1513,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             ClassicalPaving.reserve(geometry, in: &site)
             site.solid.insert(FieldSurface.Mask(mesh: scene.railMesh))
             site.solid.insert(FieldSurface.Mask(mesh: scene.fieldMesh))
+            site.solid.insert(classicalHomeClearance)
             if let retained = IndustrialInheritance.select(boundary.buildings, towns: livingSettlements,
                                                             site: site, scene: scene) {
                 modernIndustrial = retained
@@ -1580,7 +1599,10 @@ final class Renderer: NSObject, MTKViewDelegate {
             }
             site.solid.insert(classicalHomeClearance)
             site.solid.insert(FieldSurface.Mask(mesh: scene.streetMesh))
-            airport = ModernAirport.plan(towns: livingSettlements, site: site, obstacles: airObstacles)
+            var towerExclusion = FieldSurface.Mask()
+            if let waterTower { towerExclusion.insertFootprint(waterTower.outline) }
+            airport = ModernAirport.plan(towns: livingSettlements, site: site, obstacles: airObstacles,
+                                         towers: towerExclusion)
             if let airport {
                 runwayShoulders = try? Mesh(device: context.device, vertices: airport.shoulders(scene))
                 classicalHomeClearance.insertFootprint(airport.outline)
@@ -1591,8 +1613,6 @@ final class Renderer: NSObject, MTKViewDelegate {
             // Reserve permanent infrastructure before secondary uses such as
             // power corridors, recreation and harvest plots can occupy it.
             site.solid.insert(civicPaving.mask)
-            waterTower = LandmarkPad.plan(livingSettlements,site:site,airport:airport,era:.modern)
-            if let waterTower { site.solid.insertFootprint(waterTower.outline) }
             factory = ModernFactory.plan(scene: scene, site: site, airport: airport)
             if let factory {
                 classicalHomeClearance.insertFootprint(factory.yard)
@@ -1625,10 +1645,6 @@ final class Renderer: NSObject, MTKViewDelegate {
                 harvestMesh = mesh
                 classicalHomeClearance.insertFootprint(farm.outline)
                 site.solid.insertFootprint(farm.outline)
-            }
-            if simulation.year == LandmarkPad.towerYear {
-                towerBoundary = (simulation.seed, waterTower)
-                if recordingBoundary { return }
             }
             if !services.isEmpty {
                 serviceBatch.update(services.flatMap { $0.instances() }, device: context.device)
@@ -1732,6 +1748,7 @@ final class Renderer: NSObject, MTKViewDelegate {
             site.solid.insert(FieldSurface.Mask(mesh: scene.streetMesh))
             var towers = FieldSurface.Mask()
             if let observatory { towers.insertFootprint(observatory.outline) }
+            if let waterTower { towers.insertFootprint(waterTower.outline) }
             for form in ModernFrontage.towers {
                 for building in geometry.buildings[form.path] ?? [] {
                     towers.insertFootprint(RiverPlacement.transformed(RiverPlacement.authoredBounds(form.path), by: building.model))
