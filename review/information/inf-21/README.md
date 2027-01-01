@@ -4,10 +4,10 @@ The split silver dome and copper-trimmed telescope mark a high point near town. 
 
 ## Visit the installed Timeline
 
-From the repository root, use detail for the telescope or inherited for the Near Future.
+The INF-22 survey moved the observatory to a different hill. The original images and saved cameras below document INF-21. To visit the current site from the repository root, use the command below or open the [Near Future view](../inf-22/views/site-inherited.json).
 
 ```sh
-EVOLVING_DEV=1 EVOLVING_REVIEW_VIEW="$PWD/review/information/inf-21/views/detail.json" \
+EVOLVING_DEV=1 EVOLVING_REVIEW_VIEW="$PWD/review/information/inf-22/views/site-detail.json" \
 "$HOME/Applications/Evolving Timeline.app/Contents/MacOS/EvolvingTimeline"
 ```
 
