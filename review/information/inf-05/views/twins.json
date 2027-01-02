@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.022875723660000003,
+    0.060238633,
+    0.101738039245
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 16,
+  "precipitation": 0,
+  "provenance": "INF-05 twins",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.022277193,
+    0.044138633,
+    0.15104592
+  ],
+  "width": 1440,
+  "year": 8610
+}

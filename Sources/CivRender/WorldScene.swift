@@ -37,6 +37,7 @@ final class WorldScene {
     let birdMesh: Mesh
     let treeMesh: Mesh
     let treeBroadleafMesh: Mesh
+    let gardenTreeMesh: Mesh
     let gableMesh: Mesh
     let archMesh: Mesh
     let signPlateMesh: Mesh
@@ -166,6 +167,7 @@ final class WorldScene {
                              vertices: Geometry.sphere(radius: 0.5, rings: 5, segments: 8))
         birdMesh = try Mesh(device: context.device, vertices: Geometry.bird())
         treeMesh = try Mesh(device: context.device, vertices: Geometry.tree())
+        gardenTreeMesh = try Mesh(device: device, vertices: Geometry.treeBroadleaf(rgb: SIMD3(0.23, 0.42, 0.12), slender: true))
         treeBroadleafMesh = try Mesh(device: context.device, vertices: Geometry.treeBroadleaf())
         gableMesh = try Mesh(device: context.device, vertices: Geometry.gable())
         archMesh = try Mesh(device: context.device, vertices: Geometry.arch())
@@ -188,11 +190,14 @@ final class WorldScene {
         let medievalPaths = MedievalHome.allCases.map(\.path) + MedievalParish.paths + medievalProps
         var referencePaths = NeolithicReference.paths + ClassicalReference.paths + [RenaissanceReference.shopPath]
         if IndustrialReference.enabled { referencePaths.append(IndustrialReference.path) }
+        if InformationReference.enabled { referencePaths.append(InformationReference.path) }
         if ModernReference.enabled { referencePaths.append(ModernReference.path) }
         let renaissancePaths = RenaissanceHome.allCases.map(\.path) + RenaissanceProps.Kind.allCases.map(\.path)
         let industrialPaths = IndustrialHome.allCases.map(\.path) + IndustrialWorks.allCases.map(\.path)
+        referencePaths += InformationVehicle.allCases.map(\.path)
         referencePaths += ModernVehicle.allCases.map(\.path)
         referencePaths += ModernFrontage.allCases.map(\.path)
+        referencePaths += ModernFrontage.towers.map { $0.path + "-far" }
         for path in BuildingCatalog.allPaths + referencePaths + medievalPaths + renaissancePaths + industrialPaths {
             guard let asset = try? CivMesh.load(named: path + ".civmesh"),
                   let mesh = try? Mesh(device: context.device,
@@ -1052,15 +1057,18 @@ final class WorldScene {
                           try Mesh(device: device, vertices: submittedGround.vertices, indices: submittedGround.indices))
     }
 
-    func rebuildFields(_ plots: [InstanceData], recordFootprint: Bool = false) throws {
+    func rebuildFields(_ plots: [InstanceData], recordFootprint: Bool = false,
+                       reservedPad: [SIMD2<Float>]? = nil) throws {
         // A previous field mesh might cross a road rebuilt this frame.
         fieldMesh = nil
         activityFields = FieldSurface.Mask()
         guard !plots.isEmpty else { return }
         let roads = roadFieldMask ?? FieldSurface.Mask(mesh: roadMesh)
         roadFieldMask = roads
+        var exclusion = activityStreets
+        if let reservedPad { exclusion.insertFootprint(reservedPad) }
         let fields = FieldSurface.build(plots, scene: self, roads: roads,
-                                        streets: activityStreets)
+                                        streets: exclusion)
         fieldMesh = fields.indices.isEmpty ? nil : try Mesh(device: device, vertices: fields.vertices,
                                                            indices: fields.indices)
         if recordFootprint { activityFields = FieldSurface.Mask(mesh: fieldMesh) }

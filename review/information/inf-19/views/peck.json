@@ -1,0 +1,24 @@
+{
+  "animationTime": 7.263553,
+  "eye": [
+    7.627345000000077e-05,
+    0.027689616,
+    -0.1195361426
+  ],
+  "fov": 10,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "INF-19 peck",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    0.00497000665,
+    0.026539616000000002,
+    -0.11810388195
+  ],
+  "width": 1440,
+  "year": 8610
+}

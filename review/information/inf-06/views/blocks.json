@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.1362707735724748,
+    0.092725604,
+    -0.07947964339339281
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 12,
+  "precipitation": 0,
+  "provenance": "INF-06 blocks",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.14839468,
+    0.023725604,
+    -0.1166012125
+  ],
+  "width": 1440,
+  "year": 8610
+}

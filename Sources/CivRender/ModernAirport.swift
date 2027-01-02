@@ -17,7 +17,7 @@ struct ModernAirport {
     static let circuit: Float = 640 + 2 * .pi * radius
     static let period: Float = circuit / 16 + 9
 
-    static func plan(towns: [Settlement], site: BronzeLayout.Site, obstacles: FieldSurface.Mask) -> Self? {
+    static func plan(towns: [Settlement], site: BronzeLayout.Site, obstacles: FieldSurface.Mask, towers: FieldSurface.Mask? = nil) -> Self? {
         let ordered = towns.filter { $0.population >= 100 }.sorted { $0.id < $1.id }
         for range: Float in [105,160,215,270,325] {
             for town in ordered {
@@ -31,7 +31,7 @@ struct ModernAirport {
                     let contour = SIMD2(site.ground(p+dz)-site.ground(p-dz),site.ground(p-dx)-site.ground(p+dx))
                     let tangent = simd_length_squared(contour) > 0 ? simd_normalize(contour) : radial
                     for axis in [tangent, SIMD2(-radial.y,radial.x),radial] {
-                        if let field = fit(p, axis: axis, site: site, obstacles: obstacles) { return field }
+                        if let field = fit(p, axis: axis, site: site, obstacles: obstacles, towers: towers) { return field }
                     }
                 }
             }
@@ -40,7 +40,7 @@ struct ModernAirport {
     }
 
     static func fit(_ p: SIMD2<Float>, axis: SIMD2<Float>, site: BronzeLayout.Site,
-                    obstacles: FieldSurface.Mask) -> Self? {
+                    obstacles: FieldSurface.Mask, towers: FieldSurface.Mask? = nil) -> Self? {
         let side = SIMD2(axis.y,-axis.x)
         let area = ModernStreet.rectangle(p,along:axis,length:110,width:15)
         let heights = area.map(site.ground)
@@ -63,12 +63,12 @@ struct ModernAirport {
             let base = translation(SIMD3(p.x,high + 0.12 / m,p.y)) * rotationY(atan2(axis.x*sign,axis.y*sign))
                 * scaleMatrix(SIMD3(repeating: 1 / m))
             let field = Self(frame:base,outline:area,apron:apron,depth:(high-low)*m + 0.27)
-            if field.safe(site, obstacles: obstacles) { return field }
+            if field.safe(site, obstacles: obstacles, towers: towers) { return field }
         }
         return nil
     }
 
-    func safe(_ site: BronzeLayout.Site, obstacles: FieldSurface.Mask) -> Bool {
+    func safe(_ site: BronzeLayout.Site, obstacles: FieldSurface.Mask, towers: FieldSurface.Mask? = nil) -> Bool {
         for i in 0...600 {
             let pose = flight(time:Self.period * Float(i) / 600)
             let p = pose.columns.3
@@ -76,6 +76,8 @@ struct ModernAirport {
             let height = (p.y - site.ground(centre)) * Self.m
             if height < 0 { return false }
             let area = ModernStreet.rectangle(centre,along:SIMD2(1,0),length:14,width:14)
+            // High-rise footprints stay off limits even at cruise altitude.
+            if towers?.intersectsFootprint(area) == true { return false }
             if height < 35 && obstacles.intersectsFootprint(area) { return false }
             if height < 6 && (site.solid.intersectsFootprint(area) || site.roads.intersectsFootprint(area)) {
                 return false

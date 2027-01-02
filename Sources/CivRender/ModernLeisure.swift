@@ -90,13 +90,13 @@ enum ModernLeisure {
         }
     }
 
-    static func reader(_ seat: simd_float4x4, time: Float, scene: WorldScene) -> [InstanceData] {
+    static func reader(_ seat: simd_float4x4, time: Float, scene: WorldScene, shoeCentre: Float = 0.51) -> [InstanceData] {
         var f = Figure(root:seat)
         f.box(V(0,0.29,0.04),V(0.4,0.58,0.25),jacket,0.1)
         f.face(V(0,0.68,0.13+0.019*sin(time*1.5)),helmet:false)
         for s: Float in [-1,1] {
             let x = s*0.105
-            let foot = seat * SIMD4<Float>(x,0,0.51,1)
+            let foot = seat * SIMD4<Float>(x,0,shoeCentre,1)
             let p = P(foot.x,foot.z)
             let y = ((scene.activityStreets.height(at:p) ?? scene.renderedTerrainHeight(at:p))-seat.columns.3.y)*m
             f.bar(V(x,0.08,0),V(x,0.08,0.44),0.15,denim)

@@ -1,0 +1,24 @@
+{
+  "animationTime": 13,
+  "eye": [
+    0.03611983977777778,
+    0.033286892166666665,
+    0.1892735921111111
+  ],
+  "fov": 48,
+  "height": 900,
+  "hour": 17,
+  "precipitation": 0,
+  "provenance": "INF-10 terminus",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.03304309438888889,
+    0.026963796999999998,
+    0.17041798733333335
+  ],
+  "width": 1440,
+  "year": 8610
+}

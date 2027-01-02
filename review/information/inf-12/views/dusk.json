@@ -1,0 +1,24 @@
+{
+  "animationTime": 0,
+  "eye": [
+    -0.67202249238,
+    0.005,
+    -0.08579294913999999
+  ],
+  "fov": 54,
+  "height": 900,
+  "hour": 19,
+  "precipitation": 0,
+  "provenance": "INF-12 dusk",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 3,
+  "snow": false,
+  "target": [
+    -0.6827426169199999,
+    0.002,
+    -0.09741529536
+  ],
+  "width": 1440,
+  "year": 8610
+}

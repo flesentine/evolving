@@ -68,12 +68,7 @@ enum ModernStreet {
                 }
                 guard clear, continuous(walk, along: along, masks: [streets, paths]) else { continue }
 
-                let count = max(3, Int(width / 0.82))
-                let spacing = width / Float(count)
-                let stripes = (0..<count).map { i -> [Point] in
-                    let offset = (Float(i) + 0.5) * spacing - half
-                    return rectangle(centre + across * (offset / m), along: along, length: 2.4, width: spacing * 0.52)
-                }
+                let stripes = zebra(centre, along: along, width: width)
                 layout.crossings.append(.init(centre: centre, along: along, walk: walk, stripes: stripes))
                 for stripe in stripes { layout.markings.insertFootprint(stripe) }
                 reserved.insertFootprint(rectangle(centre, along: along, length: 6, width: width + 2))
@@ -86,33 +81,6 @@ enum ModernStreet {
             }
         }
 
-        // Keep poles behind the kerb, out of the walking and driving lanes.
-        // Place crossing lights first, then fill gaps along the wider avenues.
-        func light(_ p: Point, inward: Point) {
-            let base = rectangle(p, along: inward, length: 0.58, width: 0.58)
-            guard !layout.lamps.contains(where: { simd_distance($0.base, p) < 13 / m }),
-                  site.clear(base, margin: 0.4 / m), !paths.intersectsFootprint(base),
-                  !streets.intersectsFootprint(base) else { return }
-            let y = site.ground(p)
-            guard base.allSatisfy({ abs(site.ground($0) - y) < 0.1 / m }) else { return }
-            let lamp = standard(at: p, ground: y, inward: inward)
-            layout.lamps.append(lamp)
-            geometry.boxes += lamp.parts
-            site.solid.insertFootprint(base)
-            clearance.insertFootprint(base)
-        }
-        for crossing in layout.crossings {
-            for end in [crossing.walk.a, crossing.walk.b] {
-                let inward = simd_normalize(crossing.centre - end)
-                let before = layout.lamps.count
-                for dx: Float in [-1.9, 1.9, -2.6, 2.6] {
-                    for setback: Float in [0.9, 0] {
-                        light(end + (crossing.along * dx - inward * setback) / m, inward: inward)
-                    }
-                }
-                if layout.lamps.count > before { break }
-            }
-        }
         for (a, along, length, width) in wide {
             let across = Point(-along.y, along.x)
             for distance in stride(from: Float(3), through: length - 3, by: 6) {
@@ -135,9 +103,45 @@ enum ModernStreet {
                 reserved.insertFootprint(rectangle(p, along: along, length: 5, width: 1))
             }
         }
+        layout.lamps = lighting(geometry.streetLines, crossings:layout.crossings, scene:scene,
+                                streets:streets, paths:paths, site:&site, clearance:&clearance)
+        geometry.boxes += layout.lamps.flatMap(\.parts)
+        return layout
+    }
+
+    static func lighting(_ lines: [CityBuilder.StreetLine], crossings: [Crossing], scene: WorldScene,
+                         streets: FieldSurface.Mask, paths: FieldSurface.Mask,
+                         site: inout BronzeLayout.Site, clearance: inout FieldSurface.Mask) -> [Lamp] {
+        var lamps = [Lamp]()
+        // Keep poles behind the kerb, out of the walking and driving lanes.
+        // Place crossing lights first, then fill gaps along the wider avenues.
+        func light(_ p: Point, inward: Point) {
+            let base = rectangle(p, along: inward, length: 0.58, width: 0.58)
+            guard !lamps.contains(where: { simd_distance($0.base, p) < 13 / m }),
+                  site.clear(base, margin: 0.4 / m), !paths.intersectsFootprint(base),
+                  !streets.intersectsFootprint(base) else { return }
+            let y = site.ground(p)
+            guard base.allSatisfy({ abs(site.ground($0) - y) < 0.1 / m }) else { return }
+            let lamp = standard(at: p, ground: y, inward: inward)
+            lamps.append(lamp)
+            site.solid.insertFootprint(base)
+            clearance.insertFootprint(base)
+        }
+        for crossing in crossings {
+            for end in [crossing.walk.a, crossing.walk.b] {
+                let inward = simd_normalize(crossing.centre - end)
+                let before = lamps.count
+                for dx: Float in [-1.9, 1.9, -2.6, 2.6] {
+                    for setback: Float in [0.9, 0] {
+                        light(end + (crossing.along * dx - inward * setback) / m, inward: inward)
+                    }
+                }
+                if lamps.count > before { break }
+            }
+        }
         // Light arterial verges even if a junction prevents centre paint.
         // On narrower streets, require an existing footway beside the lamp.
-        for line in geometry.streetLines {
+        for line in lines {
             guard let a = line.points.first, let b = line.points.last else { continue }
             let length = simd_distance(a, b) * m
             guard length >= 8 else { continue }
@@ -162,17 +166,28 @@ enum ModernStreet {
                 let at = row.distance * m
                 guard at >= next, !road.decks.contains(where: { $0.contains(at) }) else { continue }
                 for sign: Float in [-1, 1] {
-                    let before = layout.lamps.count
+                    let before = lamps.count
                     let out = row.side * sign
                     light(row.centre + out * ((road.halfWidth + 1.25) / m), inward: -out)
-                    if layout.lamps.count > before {
+                    if lamps.count > before {
                         next = at + 18
                         break
                     }
                 }
             }
         }
-        return layout
+        return lamps
+    }
+
+    static func zebra(_ centre: Point, along: Point, width: Float) -> [[Point]] {
+        let across = Point(-along.y, along.x)
+        let half = width * 0.5
+        let count = max(3, Int(width / 0.82))
+        let spacing = width / Float(count)
+        return (0..<count).map { i -> [Point] in
+            let offset = (Float(i) + 0.5) * spacing - half
+            return rectangle(centre + across * (offset / m), along: along, length: 2.4, width: spacing * 0.52)
+        }
     }
 
     static func continuous(_ walk: BronzeLayout.Walk, along: Point, masks: [FieldSurface.Mask]) -> Bool {

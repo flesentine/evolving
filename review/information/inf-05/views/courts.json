@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.03939512552320001,
+    0.050259608,
+    0.2198049069024
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 16,
+  "precipitation": 0,
+  "provenance": "INF-05 courts",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.08165232,
+    0.035539608,
+    0.23552017
+  ],
+  "width": 1440,
+  "year": 8610
+}

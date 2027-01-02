@@ -17,10 +17,15 @@ enum ModernNeighbourhood {
 
     struct Layout {
         var links: [Link] = []
+        var towerLinks: [Link] = []
         var pavement = ClassicalPaving.MeshData()
         var benches: [simd_float4x4] = []
         var parks: [Patch] = []
         var bays: [Patch] = []
+        var gardens: [InformationGreen.Garden] = []
+        var shortcuts: [BronzeLayout.Walk] = []
+        var trees: [InstanceData] = []
+        var greenPaving = ClassicalPaving.MeshData()
     }
 
     static func strip(_ a: Point, _ b: Point, side: Point, width: Float,
@@ -35,7 +40,7 @@ enum ModernNeighbourhood {
     // Stop the strip inside a real street face, then trim it to the carriageway.
     static func connect(_ thresholds: [[Point]], form: ModernFrontage,
                         scene: WorldScene, site: BronzeLayout.Site, streets: FieldSurface.Mask,
-                        originals: FieldSurface.Mask, own: Range<Int>) -> [Link]? {
+                        originals: FieldSurface.Mask, own: Range<Int>, shopLevel: Float?) -> [Link]? {
         var result: [Link] = []
         for gate in thresholds {
             let start = (gate[0] + gate[1]) * 0.5
@@ -55,9 +60,21 @@ enum ModernNeighbourhood {
                               !originals.intersectsFootprint(outline, excluding: own),
                               !result.contains(where: { RiverPlacement.rectanglesOverlap(outline, $0.patch.outline) })
                         else { break }
-                        let paving = ClassicalPaving.drape([patch], scene: scene, streets: streets)
+                        var paving = ClassicalPaving.drape([patch], scene: scene, streets: streets)
+                        if let shopLevel {
+                            // Ease into the first 0.8 m of path. A terrain edge
+                            // can split a face arbitrarily close to the slab,
+                            // so grade the whole approach, not just its seam.
+                            let run = Float(0.8) / metres
+                            for i in paving.vertices.indices {
+                                let p = paving.vertices[i].position
+                                let depth = simd_dot(Point(p.x, p.z) - start, front)
+                                let weight = max(0, min(1, 1 - depth / run))
+                                paving.vertices[i].position.y += (shopLevel - p.y) * weight
+                            }
+                        }
                         let link = Link(walk: .init(a: start, b: end), side: side, width: width,
-                                        patch: patch, paving: paving, shop: ModernFrontage.shops.contains(form))
+                                        patch: patch, paving: paving, shop: form.isInformationShop || ModernFrontage.shops.contains(form))
                         if connected(link, streets: streets, paving: paving.mask) {
                             result.append(link)
                             break search
@@ -172,6 +189,14 @@ enum ModernNeighbourhood {
             }
         }
 
+        footways(geometry, scene: scene, site: site, layout: &layout, clearance: &clearance, paving: &paving)
+    }
+
+    static func footways(_ geometry: CityBuilder.Geometry, scene: WorldScene, site: BronzeLayout.Site,
+                         layout: inout Layout, clearance: inout FieldSurface.Mask,
+                         paving: inout ClassicalPaving.MeshData) {
+        let streets = FieldSurface.Mask(mesh: scene.streetMesh)
+        let entrances = layout.links + layout.towerLinks
         // Extend pavements along occupied street edges. Only retain spans with
         // actual asphalt alongside them. Clip around approaches and street furniture.
         var proposals: [Patch] = []
@@ -183,7 +208,7 @@ enum ModernNeighbourhood {
             for sign: Float in [-1, 1] {
                 let out = Point(-along.y, along.x) * sign
                 let edge = a + out * (line.width / 2)
-                for link in layout.links {
+                for link in entrances {
                     let delta = link.walk.b - edge
                     let t = simd_dot(delta, along)
                     guard t >= 0, t <= length, abs(simd_dot(delta, out)) < 1.25 / metres,

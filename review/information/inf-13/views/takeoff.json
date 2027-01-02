@@ -1,0 +1,24 @@
+{
+  "animationTime": 8.2,
+  "eye": [
+    0.05849610000000001,
+    0.039160202,
+    -0.06226633999999999
+  ],
+  "fov": 50,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "INF-13 takeoff",
+  "schemaVersion": 1,
+  "season": 0.67,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    0.0704961,
+    0.035760202,
+    -0.05046634
+  ],
+  "width": 1440,
+  "year": 8610
+}

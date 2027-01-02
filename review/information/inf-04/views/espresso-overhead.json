@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.23730521362,
+    0.051716345999999996,
+    -0.09789584573999999
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 10,
+  "precipitation": 0,
+  "provenance": "INF-04 espresso-overhead",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.24259114,
+    0.018916346,
+    -0.093765594
+  ],
+  "width": 1440,
+  "year": 8610
+}

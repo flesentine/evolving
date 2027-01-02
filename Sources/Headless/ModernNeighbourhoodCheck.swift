@@ -83,7 +83,7 @@ enum ModernNeighbourhoodCheck {
         }
     }
 
-    private static func checkFootways(_ planned: ClassicalPaving.MeshData, scene: WorldScene) throws {
+    static func checkFootways(_ planned: ClassicalPaving.MeshData, scene: WorldScene) throws {
         guard !planned.indices.isEmpty, let mesh = scene.classicalPavingMesh, let buffer = mesh.indexBuffer else {
             throw SnapshotError.write("MOD-06 missing footways")
         }

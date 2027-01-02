@@ -95,6 +95,55 @@ enum RiverReview {
             print("PASS Pelorgate print shop and exact inherited manor submitted")
             print("Renaissance reference centre \(stage.centre.x) \(stage.centre.y) \(stage.centre.z), facing \(stage.forward.x) \(stage.forward.y)")
         }
+        if InformationReference.applies(seed: record.seed, year: record.year) {
+            guard let corner = renderer.informationReference, let tower = renderer.waterTower,
+                  let town = simulation.settlements.first(where: { $0.id == tower.town && $0.isAlive }),
+                  town.name == "Harimfell" else {
+                throw SnapshotError.write("INF-01 requires the Harimfell café and inherited tower")
+            }
+            var submitted = CityBuilder.Geometry()
+            _ = renderer.readSubmittedStaticInstances(into: &submitted)
+            let scene = renderer.scene
+            let (frame, tank) = tower.towerParts()
+            let expectedTower = frame + tank
+            let actualTower = renderer.submittedTower()
+            let shop = Array(submitted.boxes.suffix(corner.parts.count))
+            func matches(_ actual: [InstanceData], _ expected: [InstanceData]) -> Bool {
+                actual.count == expected.count && zip(actual, expected).allSatisfy {
+                    $0.model == $1.model && $0.color == $1.color && $0.material == $1.material
+                }
+            }
+            let shell = submitted.buildings[InformationReference.path, default: []]
+            guard matches(shell, [corner.building]), matches(actualTower, expectedTower),
+                  matches(shop, corner.parts), let slab = shop.first else {
+                throw SnapshotError.write("INF-01 submitted tower, apartments or café props differ")
+            }
+            let ground = RiverPlacement.transformed(RiverPlacement.unitBoxBounds, by: slab.model)
+            let top = slab.model.columns.3.y + slab.model.columns.1.y / 2
+            let base = slab.model.columns.3.y - slab.model.columns.1.y / 2
+            let tolerance = Float(0.001) / InformationReference.m // one millimetre
+            let mesh = try CivMesh.bounds(named: InformationReference.path + ".civmesh")
+            let foot = (shell[0].model * SIMD4(0, mesh.min.y, 0, 1)).y
+            guard abs(foot - top) <= tolerance,
+                  submitted.buildings.allSatisfy({ path, instances in
+                      if path == InformationReference.path { return true }
+                      let bounds = RiverPlacement.authoredBounds(path)
+                      return instances.allSatisfy {
+                          !RiverPlacement.rectanglesOverlap(ground, RiverPlacement.transformed(bounds, by: $0.model))
+                      }
+                  }),
+                  !scene.activityStreets.intersectsFootprint(ground),
+                  !scene.activityRoads.intersectsFootprint(ground),
+                  !scene.riverField.intersectsFootprint(ground, margin: 1/InformationReference.m),
+                  !scene.riverBankFootprint.intersectsFootprint(ground),
+                  corner.contacts.allSatisfy(scene.activityStreets.covers),
+                  BronzeHome.foundationSamples(ground).allSatisfy({
+                      (base...top+tolerance).contains(scene.renderedTerrainHeight(at: $0))
+                  }) else {
+                throw SnapshotError.write("INF-01 foundation or street clearance failed")
+            }
+            print("PASS INF-01 Harimfell: INF-02 café mesh, \(shop.count) submitted parts, street access, foundation, inherited tower")
+        }
         if ModernReference.applies(seed: record.seed, year: record.year) {
             guard let mill = renderer.modernIndustrial?.building else {
                 throw SnapshotError.write("MOD-01 missing inherited mill")
@@ -126,6 +175,12 @@ enum RiverReview {
         if ProcessInfo.processInfo.environment["EVOLVING_MOD08_CHECK"] == "1" {
             try ModernVehicleCheck.run(renderer)
         }
+        if ProcessInfo.processInfo.environment["EVOLVING_INF08_CHECK"] == "1" {
+            try ModernVehicleCheck.run(renderer, information: true)
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_INF07_CHECK"] == "1" {
+            try InformationStreetCheck.run(renderer)
+        }
         if ProcessInfo.processInfo.environment["EVOLVING_MOD07_CHECK"] == "1" {
             try ModernStreetCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]))
         }
@@ -137,6 +192,12 @@ enum RiverReview {
         }
         if ProcessInfo.processInfo.environment["EVOLVING_MOD04_CHECK"] == "1" {
             try ModernHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]), shops: true)
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_INF04_CHECK"] == "1" {
+            try ModernHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]), shops: true, information: true)
+        }
+        if ProcessInfo.processInfo.environment["EVOLVING_INF03_CHECK"] == "1" {
+            try ModernHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]), information: true)
         }
         if ProcessInfo.processInfo.environment["EVOLVING_MOD03_CHECK"] == "1" {
             try ModernHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]))
@@ -205,6 +266,17 @@ enum RiverReview {
             let output = directory.appendingPathComponent(mode + ".png")
             _ = try Snapshot.write(renderer: renderer, width: record.width, height: record.height,
                 time: record.animationTime, to: output)
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_INF09_CHECK"] == "1" {
+                try InformationTrafficCheck.run(renderer, time: record.animationTime)
+            }
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_INF06_CHECK"] == "1" {
+                try InformationGreenCheck.run(renderer)
+            }
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_INF05_CHECK"] == "1" {
+                try ModernHomeCheck.run(renderer, near: SIMD2(record.target[0], record.target[2]),
+                                        information: true, towers: true)
+                try ModernHomeCheck.checkTowerDraws(renderer, eye: SIMD3(record.eye[0], record.eye[1], record.eye[2]))
+            }
             if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_IND11_CHECK"] == "1" {
                 try IndustrialAtmosphereCheck.run(renderer, time: record.animationTime, rain: record.precipitation)
             }
@@ -220,8 +292,39 @@ enum RiverReview {
             } else if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD12_EXPECT_EMPTY"] == "1" {
                 try ModernPortCheck.checkOmitted(renderer)
             }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_INF16_CHECK"],
+               check == "1" || check == "matrix" {
+                try InformationCivicCheck.run(renderer, allowOmission: check == "matrix")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_INF15_CHECK"],
+               check == "1" || check == "matrix" {
+                try InformationEnergyCheck.run(renderer, time: record.animationTime, allowOmission: check == "matrix")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_INF14_CHECK"],
+               check == "1" || check == "matrix" {
+                try InformationTelecomCheck.run(renderer, allowOmission: check == "matrix")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_INF13_CHECK"],
+               check == "1" || check == "matrix" {
+                try ModernAirportCheck.run(renderer, time: record.animationTime,
+                                           expectEmpty: check == "matrix" && renderer.airport == nil, information: true)
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_INF12_CHECK"],
+               check == "1" || check == "matrix" {
+                try InformationFerryCheck.run(renderer, time: record.animationTime, allowOmission: check == "matrix")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_INF11_CHECK"],
+               check == "1" || check == "matrix" {
+                try InformationWaterfrontCheck.run(renderer, allowOmission: check == "matrix")
+            }
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_INF10_CHECK"] == "1" {
+                try InformationRailCheck.run(renderer, time: record.animationTime)
+            }
             if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_MOD11_CHECK"] == "1" {
                 try ModernRailCheck.run(renderer, time: record.animationTime)
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_INF20_CHECK"] {
+                try ModernStreetCheck.lights(renderer, empty: check == "empty", information: true)
             }
             if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD20_CHECK"] {
                 try ModernStreetCheck.lights(renderer, empty: check == "empty")
@@ -231,6 +334,14 @@ enum RiverReview {
             }
             if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD18_CHECK"] {
                 try ModernLeisureCheck.run(renderer,time:record.animationTime,empty:check == "empty")
+            }
+            if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_INF19_CHECK"] {
+                try InformationLeisureCheck.run(renderer, time:record.animationTime, empty:check == "empty")
+            }
+            if mode == "normal", ProcessInfo.processInfo.environment["EVOLVING_INF18_CHECK"] != nil {
+                try ModernPeopleCheck.run(renderer, time: record.animationTime, empty: false, information: true, routines: true)
+            } else if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_INF17_CHECK"] {
+                try ModernPeopleCheck.run(renderer, time: record.animationTime, empty: check == "empty", information: true)
             }
             if mode == "normal", let check = ProcessInfo.processInfo.environment["EVOLVING_MOD17_CHECK"] {
                 try ModernPeopleCheck.run(renderer, time: record.animationTime, empty: check == "empty")

@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.070010574367,
+    0.07201269199999999,
+    -0.07010697476899999
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 16,
+  "precipitation": 0,
+  "provenance": "INF-05 spire",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.12801652,
+    0.048552691999999995,
+    -0.11251328
+  ],
+  "width": 1440,
+  "year": 8610
+}

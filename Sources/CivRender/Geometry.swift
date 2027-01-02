@@ -383,11 +383,12 @@ enum Geometry {
     }
 
     /// A rounded broadleaf tree: a short trunk under a clustered canopy.
-    static func treeBroadleaf(rgb: SIMD3<Float> = SIMD3(repeating: 1)) -> [Vertex] {
+    static func treeBroadleaf(rgb: SIMD3<Float> = SIMD3(repeating: 1), slender: Bool = false) -> [Vertex] {
         var v: [Vertex] = []
 
-        box(SIMD3(0.16, 0.52, 0.16), at: SIMD3(0, 0.26, 0),
-            rgb: SIMD3(0.60, 0.46, 0.30) * rgb, into: &v)
+        let trunk: Float = slender ? 0.078 : 0.16
+        box(SIMD3(trunk, 0.52, trunk), at: SIMD3(0, 0.26, 0),
+            rgb: slender ? SIMD3(0.34, 0.20, 0.09) : SIMD3(0.60, 0.46, 0.30) * rgb, into: &v)
 
         let blobs: [(Float, Float, Float, Float, Float)] = [
             (0.00, 0.70, 0.00, 0.36, 0.92),

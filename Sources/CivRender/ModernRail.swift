@@ -10,22 +10,25 @@ struct ModernRail {
     static let dwell: Float = 4
     let rows: [Row]
     let stations: [[Point]]
-    let boxes: [InstanceData]
+    var boxes: [InstanceData]
     static let animalBounds = RiverPlacement.bounds(Geometry.animal())
     var reservation = FieldSurface.Mask()
     var access: [IndustrialAccess.Link] = []
+    var commuter = false
     let track: IndustrialTrain
     var travel: Float { track.distances.last! - 18 }
     var run: Float { max(9, travel / 6) }
     var period: Float { 2 * (run + Self.dwell) }
 
-    static func plan(streets: [CityBuilder.StreetLine], site: BronzeLayout.Site, scene: WorldScene) -> Self? {
+    static func plan(streets: [CityBuilder.StreetLine], site: BronzeLayout.Site, scene: WorldScene, commuter: Bool = false) -> Self? {
         let paved = FieldSurface.Mask(mesh: scene.streetMesh)
         var reserved = site
         reserved.solid.insert(paved)
-        return search(streets, site: reserved) { candidate in
-            let line = candidate.connect(site: site, scene: scene, paved: paved)
-            return line.access.isEmpty ? nil : line
+        return search(streets, site: reserved, commuter: commuter) { candidate in
+            var line = candidate.connect(site: site, scene: scene, paved: paved)
+            line.commuter = commuter
+            if commuter && line.access.count == 2 { line.boxes += line.stationEquipment() }
+            return line.access.count < (commuter ? 2 : 1) ? nil : line
         }
     }
 
@@ -57,16 +60,19 @@ struct ModernRail {
     }
 
     private static func search(_ streets: [CityBuilder.StreetLine], site: BronzeLayout.Site,
-                               accept: (Self) -> Self?) -> Self? {
+                               commuter: Bool, accept: (Self) -> Self?) -> Self? {
         // Search outwards from actual street ends in stable planning order.
         // Bound the work even on saturated islands. Prefer longer runs.
-        let passes: [(Float, [Float], Float)] = [
+        let passes: [(Float, [Float], Float)] = commuter ? [
+            (84,[0],-68), (54,[0],-42), (54,[0],-22), (54,[0],8),
+            (54,[-45,45,-90,90],8)
+        ] : [
             (128,[0],8), (84,[0],8), (54,[0],8), (54,[-45,45,-90,90],8),
             (54,[0,-30,30,-60,60],19)
         ]
         for (length, angles, setback) in passes {
             // Include streets beyond the earliest settlements on dense islands.
-            let limit = angles.count == 1 ? 480 : 320
+            let limit = commuter ? 1100 : (angles.count == 1 ? 480 : 320)
             for line in streets.prefix(limit) {
                 guard let a = line.points.first, let b = line.points.last,
                       simd_distance(a,b) * metres > 8 else { continue }
@@ -197,6 +203,15 @@ struct ModernRail {
     func sample(_ time: Float) -> (body: [InstanceData], axles: [InstanceData]) {
         let centre = distance(time)
         let frame = track.bodyFrame(centre)
+        let radius = IndustrialTrain.wheelRadius
+        let axles = [Float(-4.6),-3.2,3.2,4.6].map { dz -> InstanceData in
+            let wheel = frame * translation(SIMD3(0,radius,dz)) * rotationX((centre - 9) / radius)
+            return InstanceData(model: wheel, color: SIMD4(1,1,1,0), material: SIMD4(9,0,0,0))
+        }
+        return (commuter ? shuttle(frame, time: time) : diesel(frame), axles)
+    }
+
+    private func diesel(_ frame: simd_float4x4) -> [InstanceData] {
         var body: [InstanceData] = []
         func box(_ x: Float, _ y: Float, _ z: Float, _ w: Float, _ h: Float, _ d: Float, _ c: SIMD3<Float>) {
             let model = frame * translation(SIMD3(x,y,z)) * scaleMatrix(SIMD3(w,h,d))
@@ -224,11 +239,6 @@ struct ModernRail {
                 box(s*1.28,2.47,z,0.045,0.85,abs(z) > 5 ? 0.81 : 1.21,Self.ink)
             }
         }
-        let radius = IndustrialTrain.wheelRadius
-        let axles = [Float(-4.6),-3.2,3.2,4.6].map { dz -> InstanceData in
-            let wheel = frame * translation(SIMD3(0,radius,dz)) * rotationX((centre - 9) / radius)
-            return InstanceData(model: wheel, color: SIMD4(1,1,1,0), material: SIMD4(9,0,0,0))
-        }
-        return (body,axles)
+        return body
     }
 }

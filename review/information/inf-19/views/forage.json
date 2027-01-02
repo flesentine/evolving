@@ -1,0 +1,24 @@
+{
+  "animationTime": 6.663553,
+  "eye": [
+    0.011416834,
+    0.0283,
+    -0.11530089
+  ],
+  "fov": 10,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "INF-19 full pigeon route",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    0.005201834,
+    0.02653,
+    -0.11854689
+  ],
+  "width": 1440,
+  "year": 8610
+}

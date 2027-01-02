@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.1118681071,
+    0.063594088,
+    -0.21990141054999998
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 10,
+  "precipitation": 0,
+  "provenance": "INF-01 Harimfell overhead",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.11049982,
+    0.019594088,
+    -0.22833514
+  ],
+  "width": 1440,
+  "year": 8610
+}

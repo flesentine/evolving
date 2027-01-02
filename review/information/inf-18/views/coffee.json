@@ -1,0 +1,24 @@
+{
+  "animationTime": 6.0832605,
+  "eye": [
+    -0.10800461920904188,
+    0.022211412,
+    0.18995766608068712
+  ],
+  "fov": 24,
+  "height": 900,
+  "hour": 16,
+  "precipitation": 0,
+  "provenance": "INF-18 coffee",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    -0.105477154,
+    0.021621412,
+    0.18449306
+  ],
+  "width": 1440,
+  "year": 8610
+}

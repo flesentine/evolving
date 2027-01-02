@@ -1,0 +1,24 @@
+{
+  "animationTime": 4.768429,
+  "eye": [
+    -0.004766890295728765,
+    0.027721093999999998,
+    -0.12878758815668837
+  ],
+  "fov": 24,
+  "height": 900,
+  "hour": 16,
+  "precipitation": 0,
+  "provenance": "INF-18 watch",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    -0.00029700843,
+    0.027131093999999998,
+    -0.12475396
+  ],
+  "width": 1440,
+  "year": 8610
+}

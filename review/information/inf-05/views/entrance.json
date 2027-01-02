@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.2001170952,
+    0.020588735,
+    0.27176212088
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 16,
+  "precipitation": 0,
+  "provenance": "INF-05 entrance",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.198241266612,
+    0.019788735000000002,
+    0.27909500996
+  ],
+  "width": 1440,
+  "year": 8610
+}

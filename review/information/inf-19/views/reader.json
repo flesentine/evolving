@@ -1,0 +1,24 @@
+{
+  "animationTime": 9.113553,
+  "eye": [
+    0.0026347125500000004,
+    0.028809616,
+    -0.12147036895
+  ],
+  "fov": 22,
+  "height": 900,
+  "hour": 14,
+  "precipitation": 0,
+  "provenance": "INF-19 reader",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    0.008043717575,
+    0.027259616,
+    -0.1237187338375
+  ],
+  "width": 1440,
+  "year": 8610
+}

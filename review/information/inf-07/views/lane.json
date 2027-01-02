@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    0.13232864931000002,
+    0.02819266,
+    -0.23309813385
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 11,
+  "precipitation": 0,
+  "provenance": "INF-07 lane",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    0.12565649,
+    0.01919266,
+    -0.22525707
+  ],
+  "width": 1440,
+  "year": 8610
+}

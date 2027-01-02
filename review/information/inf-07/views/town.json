@@ -1,0 +1,24 @@
+{
+  "animationTime": 4,
+  "eye": [
+    -0.00955818721,
+    0.074529789,
+    0.16962652494000002
+  ],
+  "fov": 52,
+  "height": 900,
+  "hour": 11,
+  "precipitation": 0,
+  "provenance": "INF-07 town",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 7,
+  "snow": false,
+  "target": [
+    -0.030520307,
+    0.026529789,
+    0.15434289
+  ],
+  "width": 1440,
+  "year": 8610
+}

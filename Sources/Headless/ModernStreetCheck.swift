@@ -9,39 +9,10 @@ enum ModernStreetCheck {
         let streets = FieldSurface.Mask(mesh: scene.streetMesh)
         let paths = FieldSurface.Mask(mesh: scene.classicalPavingMesh)
         print("MOD-07 counts: \(layout.crossings.count) crossings, \(layout.dashes.count) dashes, \(layout.lamps.count) lights")
-        guard let mesh = scene.streetMesh, let buffer = mesh.indexBuffer,
-              !layout.crossings.isEmpty, !layout.dashes.isEmpty, !layout.lamps.isEmpty else {
+        guard !layout.crossings.isEmpty, !layout.dashes.isEmpty, !layout.lamps.isEmpty else {
             throw SnapshotError.write("MOD-07 missing road markings, lamps or crossings")
         }
-        let vertices = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
-        let indices = buffer.contents().assumingMemoryBound(to: UInt32.self)
-        var painted: [UInt32] = []
-        var actual: Double = 0
-        for i in stride(from: 0, to: mesh.indexCount, by: 3) {
-            let ids = [indices[i], indices[i + 1], indices[i + 2]]
-            let triangle = ids.map { vertices[Int($0)] }
-            guard triangle.contains(where: { $0.color == ModernStreet.paint }) else { continue }
-            guard triangle.allSatisfy({ $0.color == ModernStreet.paint }),
-                  RiverPolygon.area(triangle) <= 0 else {
-                throw SnapshotError.write("MOD-07 mixed or inverted street paint")
-            }
-            painted += ids
-            actual += abs(RiverPolygon.area(triangle))
-        }
-        let paint = FieldSurface.Mask(vertices: Array(UnsafeBufferPointer(start: vertices, count: mesh.vertexCount)),
-                                      indices: painted)
-        var expected: Double = 0
-        for mark in layout.dashes + layout.crossings.flatMap(\.stripes) {
-            let centre = (mark[0] + mark[2]) * 0.5
-            expected += Double(simd_distance(mark[0], mark[1]) * simd_distance(mark[1], mark[2]))
-            guard paint.coversFootprint(mark.map { centre + ($0 - centre) * 0.94 }),
-                  !scene.riverField.intersectsFootprint(mark), !scene.riverBankFootprint.intersectsFootprint(mark) else {
-                throw SnapshotError.write("MOD-07 missing or wet paint at \(centre)")
-            }
-        }
-        guard abs(actual - expected) <= expected * 0.001 else {
-            throw SnapshotError.write("MOD-07 paint area mismatch: \(actual) vs \(expected) world units squared")
-        }
+        try checkPaint(scene, marks: layout.dashes + layout.crossings.flatMap(\.stripes), ticket: "MOD-07")
         for crossing in layout.crossings {
             guard paths.covers(crossing.walk.a), paths.covers(crossing.walk.b),
                   ModernStreet.continuous(crossing.walk, along: crossing.along, masks: [paths, streets]) else {
@@ -79,6 +50,41 @@ enum ModernStreetCheck {
         print("PASS MOD-07 submitted paint, crossing continuity and grounded emissive lamps")
     }
 
+    static func checkPaint(_ scene: WorldScene, marks: [[SIMD2<Float>]], ticket: String) throws {
+        guard let mesh = scene.streetMesh, let buffer = mesh.indexBuffer else {
+            throw SnapshotError.write("\(ticket) missing street mesh")
+        }
+        let vertices = mesh.vertexBuffer.contents().assumingMemoryBound(to: Vertex.self)
+        let indices = buffer.contents().assumingMemoryBound(to: UInt32.self)
+        var painted: [UInt32] = []
+        var actual: Double = 0
+        for i in stride(from: 0, to: mesh.indexCount, by: 3) {
+            let ids = [indices[i], indices[i + 1], indices[i + 2]]
+            let triangle = ids.map { vertices[Int($0)] }
+            guard triangle.contains(where: { $0.color == ModernStreet.paint }) else { continue }
+            guard triangle.allSatisfy({ $0.color == ModernStreet.paint }),
+                  RiverPolygon.area(triangle) <= 0 else {
+                throw SnapshotError.write("\(ticket) mixed or inverted street paint")
+            }
+            painted += ids
+            actual += abs(RiverPolygon.area(triangle))
+        }
+        let paint = FieldSurface.Mask(vertices: Array(UnsafeBufferPointer(start: vertices, count: mesh.vertexCount)),
+                                      indices: painted)
+        var expected: Double = 0
+        for mark in marks {
+            let centre = (mark[0] + mark[2]) * 0.5
+            expected += Double(simd_distance(mark[0], mark[1]) * simd_distance(mark[1], mark[2]))
+            guard paint.coversFootprint(mark.map { centre + ($0 - centre) * 0.94 }),
+                  !scene.riverField.intersectsFootprint(mark), !scene.riverBankFootprint.intersectsFootprint(mark) else {
+                throw SnapshotError.write("\(ticket) missing or wet paint at \(centre)")
+            }
+        }
+        guard abs(actual - expected) <= expected * 0.001 else {
+            throw SnapshotError.write("\(ticket) paint area mismatch: \(actual) vs \(expected) world units squared")
+        }
+    }
+
     // A pair of 10 cm stripes leaves a 1 cm asphalt gap. Its 0.01 m² area
     // is below the crop cutoff but it must survive a street paint cut.
     private static func checkPaintPartition() throws {
@@ -112,39 +118,70 @@ enum ModernStreetCheck {
 }
 
 extension ModernStreetCheck {
-    static func lights(_ renderer: Renderer, empty: Bool) throws {
-        let lamps = renderer.modernStreet.lamps
+    static func lights(_ renderer: Renderer, empty: Bool, information: Bool = false) throws {
+        let ticket = information ? "INF-20" : "MOD-20"
+        let buffer = information ? renderer.informationLampGrid : renderer.lampGrid
+        let lamps = information ? renderer.informationLamps : renderer.modernStreet.lamps
         if empty {
-            guard lamps.isEmpty, renderer.lampGrid == nil else {
-                throw SnapshotError.write("MOD-20 lighting leaked across era boundary")
+            guard lamps.isEmpty, buffer == nil else {
+                throw SnapshotError.write("\(ticket) lighting leaked across era boundary")
             }
-            print("PASS MOD-20 omitted")
+            print("PASS \(ticket) omitted")
             return
         }
-        guard let grid = renderer.lampGrid, !lamps.isEmpty else {
-            throw SnapshotError.write("MOD-20 missing lamps")
+        guard let grid = buffer, !lamps.isEmpty else {
+            throw SnapshotError.write("\(ticket) missing lamps")
         }
         let side = Renderer.lampGridSide
         let cells = UnsafeBufferPointer(start: grid.contents().assumingMemoryBound(to: SIMD4<Float>.self),
                                         count: side * side)
         var geometry = CityBuilder.Geometry()
-        _ = renderer.readSubmittedStaticInstances(into: &geometry)
+        if information {
+            geometry.boxes = renderer.submittedLamps()
+            let expected = lamps.flatMap(\.parts)
+            guard geometry.boxes.count == expected.count,
+                  zip(geometry.boxes,expected).allSatisfy({ $0.model == $1.model && $0.color == $1.color })
+            else { throw SnapshotError.write("INF-20 stale or incomplete lamp batch") }
+            let scene = renderer.scene
+            var site = BronzeLayout.Site.rendered(in:scene,roads:scene.activityRoads,treeOrigins:[])
+            for mesh in [scene.streetMesh,scene.classicalPavingMesh,scene.fieldMesh,scene.railMesh] {
+                site.solid.insert(FieldSurface.Mask(mesh:mesh))
+            }
+            for (path,instance) in renderer.submittedBuildings() {
+                site.solid.insertFootprint(RiverPlacement.transformed(RiverPlacement.authoredBounds(path),by:instance.model))
+            }
+            let m = RiverGraph.metresPerUnit
+            for (i,lamp) in lamps.enumerated() {
+                let base = geometry.boxes[i*5].model
+                let footprint = RiverPlacement.transformed(RiverPlacement.unitBoxBounds,by:base)
+                let ground = site.ground(lamp.base)
+                guard site.clear(footprint,margin:0.4/m),
+                      footprint.allSatisfy({site.ground($0) > (base * SIMD4(0,-0.5,0,1)).y}),
+                      lamp.parts.filter({ $0.color.w > 1.5 }).count == 1,
+                      let bulb = lamp.parts.last, abs((bulb.model.columns.3.y-ground)*m-4.82) < 0.002
+                else { throw SnapshotError.write("INF-20 ungrounded or obstructed lamp") }
+                let p = bulb.model.columns.3
+                if i < 8 { print("bulb",p.x,p.y,p.z,lamp.base.x,lamp.base.y) }
+            }
+        } else {
+            _ = renderer.readSubmittedStaticInstances(into: &geometry)
+        }
         let positions = Set(geometry.boxes.filter { $0.color.w > 1.5 }.map { $0.model.columns.3 })
         guard cells.filter({ $0.w != 0 }).count == lamps.count else {
-            throw SnapshotError.write("MOD-20 duplicate or missing lamp cell")
+            throw SnapshotError.write("\(ticket) duplicate or missing lamp cell")
         }
         for lamp in lamps {
             guard let bulb = lamp.parts.first(where: { $0.color.w > 1.5 }) else {
-                throw SnapshotError.write("MOD-20 missing bulb")
+                throw SnapshotError.write("\(ticket) missing bulb")
             }
             let p = bulb.model.columns.3
             let x = Int(floor(p.x * RiverChannel.metresPerUnit / Renderer.lampCellMetres)) + side/2
             let z = Int(floor(p.z * RiverChannel.metresPerUnit / Renderer.lampCellMetres)) + side/2
             guard (0..<side).contains(x), (0..<side).contains(z),
                   cells[z * side + x] == p, positions.contains(p) else {
-                throw SnapshotError.write("MOD-20 lamp grid disagrees with submitted bulb")
+                throw SnapshotError.write("\(ticket) lamp grid disagrees with submitted bulb")
             }
         }
-        print("PASS MOD-20", lamps.count, "submitted lamps")
+        print("PASS \(ticket)", lamps.count, "submitted lamps")
     }
 }

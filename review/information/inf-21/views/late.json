@@ -1,0 +1,24 @@
+{
+  "animationTime" : 4,
+  "eye" : [
+    0.24488126,
+    0.045270476,
+    -0.0322468
+  ],
+  "fov" : 52,
+  "height" : 900,
+  "hour" : 14,
+  "precipitation" : 0,
+  "provenance" : "INF-21 Harimfell late",
+  "schemaVersion" : 1,
+  "season" : 0.67,
+  "seed" : 7,
+  "snow" : false,
+  "target" : [
+    0.22088125,
+    0.026270475,
+    -0.07381602
+  ],
+  "width" : 1440,
+  "year" : 9990
+}

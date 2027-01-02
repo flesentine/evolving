@@ -1,0 +1,24 @@
+{
+  "animationTime": 0,
+  "eye": [
+    -0.65236671796,
+    0.006,
+    0.26528036654
+  ],
+  "fov": 48,
+  "height": 900,
+  "hour": 13,
+  "precipitation": 0,
+  "provenance": "INF-22 port-street-day",
+  "schemaVersion": 1,
+  "season": 0.18,
+  "seed": 5,
+  "snow": false,
+  "target": [
+    -0.653468605,
+    0.0019,
+    0.27865144802
+  ],
+  "width": 1440,
+  "year": 9300
+}

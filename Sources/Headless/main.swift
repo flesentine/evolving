@@ -51,6 +51,7 @@ func usage() -> Never {
       civheadless renaissanceharbourcheck <directory> <seed> <year>
       civheadless renaissancetrafficcheck <directory> <seed> <year>
       civheadless renaissancetransition <directory> [seed]
+      civheadless informationtransition <directory> [seed]
       civheadless moderntransition <directory> [seed]
       civheadless industrialtransition <directory> [seed]
       civheadless renaissancemillcheck <directory> <seed> <year>
@@ -366,12 +367,13 @@ case "renaissancetransition":
         try RenaissanceTransitionCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true), seed: seed)
     } catch { fail("REN-12 transition check failed — \(error.localizedDescription)") }
 
-case "moderntransition":
+case "moderntransition", "informationtransition":
+    let information = arguments[1] == "informationtransition"
     guard (3...4).contains(arguments.count) else { usage() }
     let seed = arguments.count > 3 ? UInt64(arguments[3]) ?? 7 : 7
     do {
-        try ModernTransitionCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true), seed: seed)
-    } catch { fail("MOD-21 transition check failed — \(error)") }
+        try ModernTransitionCheck.run(directory: URL(fileURLWithPath: arguments[2], isDirectory: true), seed: seed, information: information)
+    } catch { fail("Landmark transition check failed — \(error)") }
 
 case "industrialtransition":
     guard (3...4).contains(arguments.count) else { usage() }
