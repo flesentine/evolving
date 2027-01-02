@@ -7,6 +7,13 @@ enum InformationGreenCheck {
         let streets = FieldSurface.Mask(mesh: scene.streetMesh)
         let surface = FieldSurface.Mask(mesh: scene.classicalPavingMesh)
         let trees = renderer.submittedGardenTrees()
+        let woodland = renderer.submittedWoodland()
+        guard trees.allSatisfy({ $0.material == SIMD4(0, 3, 0, 0) }),
+              woodland.conifers.allSatisfy({ $0.material == SIMD4(0, 4, 0, 0) }),
+              woodland.broadleaves.allSatisfy({ $0.material == SIMD4(0, 4, 0, 0) }) else {
+            throw SnapshotError.write("INF-06 incorrect seasonal material in submitted tree batches")
+        }
+        print("INF-06 woodland", woodland.conifers.count, "conifers", woodland.broadleaves.count, "broadleaves")
         let small = layout.gardens.filter(\.compact).count
         print("INF-06 counts", small, layout.gardens.count - small, trees.count, layout.shortcuts.count)
         for garden in layout.gardens {

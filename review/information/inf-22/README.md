@@ -85,3 +85,14 @@ The ferry pairs show the street connections to both piers from above and the doc
 Reserving the tower earlier intentionally changes which clear pad wins. Relative to the pre-optimization candidate, all 11 towers remain in the same towns. Seven retain their coordinates. The horizontal moves at year 8599 were 40.4 m (seed 4), 72.5 m (5), 54.8 m (6) and 195.6 m (11). The new seed 7 observatory view is separate from these tower moves.
 
 The gallery records local validation. Release still requires review and CI on the exact PR head, followed by verification of the landed build.
+
+## PR 60 · Woodland seasons
+
+Seed 5, year 8610, clear weather at 14:00. These pairs compare the first Information Age candidate `be13d9c` on the left with the woodland correction on the right. The [autumn pair](woodland-autumn.jpg) shows ochre foliage and the [winter pair](woodland-winter.jpg) shows the grey tint. The summer PNG was byte-identical across builds. The submitted tree check distinguished 407 conifers and 223 broadleaves from the garden trees.
+
+Replay the [summer](views/woodland-summer.json), [autumn](views/woodland-autumn.json) and [winter](views/woodland-winter.json) views with the Timeline command above. To check the material markers and lamps, run
+
+```sh
+EVOLVING_DEV=1 EVOLVING_INF06_CHECK=1 EVOLVING_INF20_CHECK=1 \
+  build/bin/civheadless riverreview review/information/inf-20/views/autumn.json build/woodland-check --no-ids
+```

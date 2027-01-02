@@ -3717,6 +3717,9 @@ final class Renderer: NSObject, MTKViewDelegate {
 
     private lazy var neighbourhoodTrees = InstanceBatch(mesh: scene.gardenTreeMesh, device: context.device, capacity: 128)
     func submittedGardenTrees() -> [InstanceData] { readInstances(neighbourhoodTrees) }
+    func submittedWoodland() -> (conifers: [InstanceData], broadleaves: [InstanceData]) {
+        (readInstances(treeBatch), readInstances(broadleafBatch))
+    }
 
     private lazy var broadleafBatch: InstanceBatch = {
         InstanceBatch(mesh: scene.treeBroadleafMesh, device: context.device, capacity: 1024)

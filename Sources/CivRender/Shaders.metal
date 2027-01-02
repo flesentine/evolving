@@ -45,7 +45,7 @@ struct MeshVaryings {
     float  extra;
     float  local;     // object-space height, for base contact shading
     float  material;  // per-instance surface material id
-    float  plate;     // sign atlas row
+    float  plate;     // sign atlas row, or tree type for default material (3 garden, 4 woodland)
     float  bias;      // traffic density bias
     float2 uv;        // atlas coordinates for imported assets
 };
@@ -357,7 +357,10 @@ fragment float4 meshFragment(MeshVaryings in [[stage_in]],
     bool contemporary = u.atmosphere.x > 0.0;
     // Preserve painted signs, traffic lights and clothes through the seasons.
     bool foliage = contemporary && in.material == 0.0 && in.plate == 3.0 && greenness > 0.0;
-    if (contemporary && in.material != 8.0 && !foliage) greenness = 0.0;
+    // Woodland keeps the original seasonal tint. Only garden trees get the
+    // extra autumn leaf variation and snow cover below.
+    bool woodland = in.material == 0.0 && in.plate == 4.0;
+    if (contemporary && in.material != 8.0 && !foliage && !woodland) greenness = 0.0;
     float autumn = smoothstep(0.28, 0.58, season);
     float winter = smoothstep(0.62, 0.95, season);
     albedo = mix(albedo, float3(0.55, 0.40, 0.18), greenness * autumn * 0.75);

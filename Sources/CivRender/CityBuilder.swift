@@ -1958,7 +1958,9 @@ enum CityBuilder {
                 let green = SIMD3<Float>(0.16 + rng.nextFloat() * 0.10,
                                          0.30 + rng.nextFloat() * 0.12,
                                          0.14 + rng.nextFloat() * 0.08)
-                let instance = InstanceData(model: model, color: SIMD4(green, 0))
+                // Default material, plate 4 marks woodland for the seasonal tint.
+                let instance = InstanceData(model: model, color: SIMD4(green, 0),
+                                            material: SIMD4(0, 4, 0, 0))
 
                 // Broadleaf woodland on the lower slopes, conifers higher up
                 // and in the deep forest, so the tree line is not one species.
